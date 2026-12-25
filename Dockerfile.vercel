@@ -1,0 +1,22 @@
+
+FROM dunglas/frankenphp:1-php8.4-alpine
+
+WORKDIR /app
+
+# Enable PHP production settings
+RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+
+# Install cURL for Supabase API requests
+RUN install-php-extensions curl
+
+# Copy aparcoCare+ into the container
+COPY . /app
+
+# Configure the web server
+COPY Caddyfile /etc/caddy/Caddyfile
+
+ENV PORT=80
+
+EXPOSE 80
+
+CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]

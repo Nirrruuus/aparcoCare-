@@ -1,7 +1,16 @@
-
 <?php
+
 define('SUPABASE_URL', 'https://igfydpuizotsbxmuknad.supabase.co');
-require_once __DIR__ . '/secrets.php';
+
+// Use Vercel environment variable when available.
+// Otherwise, load the local XAMPP secret file.
+$secretFromEnvironment = getenv('SUPABASE_SECRET_KEY');
+
+if ($secretFromEnvironment !== false && $secretFromEnvironment !== '') {
+    define('SUPABASE_SECRET_KEY', $secretFromEnvironment);
+} else {
+    require_once __DIR__ . '/secrets.php';
+}
 
 function supabaseRequest(
     string $method,
