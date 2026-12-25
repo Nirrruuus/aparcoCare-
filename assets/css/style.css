@@ -7410,3 +7410,36 @@ body:has(.community-chat-panel) .site-footer {
 .contractor-category-list {
     justify-content: center;
 }
+/* Resident News Board */
+.news-list {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    width: 100%;
+    max-width: 850px;
+    margin: 0 auto;
+}
+
+.news-list .profile-card {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.news-list .profile-card h2 {
+    color: var(--sage-dark);
+    margin-bottom: 12px;
+}
+
+.news-date {
+    color: #7b8579;
+    font-size: 13px;
+    margin: 8px 0 16px;
+}
+
+.news-content {
+    color: var(--text);
+    line-height: 1.8;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    margin: 16px 0;
+}

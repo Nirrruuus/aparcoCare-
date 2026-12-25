@@ -94,17 +94,18 @@ function formatNewsDate($date)
         <nav class="nav-menu" id="navMenu">
             <a href="../dashboard.php" class="nav-link">Home</a>
             <a href="../profile.php" class="nav-link">Profile</a>
+            <a href="../../chat/index.php" class="nav-link">Chat</a>
             <a href="../../auth/logout.php" class="nav-link">
-                Log Out, <?= $username ?>
+                Logout, <?= $username ?>
             </a>
         </nav>
 
     </div>
 </header>
 
-<main class="page-container">
+<main class="page-container profile-page-container">
 
-    <section class="page-header">
+    <section class="profile-heading">
         <h1>News Board</h1>
         <p>
             Stay updated with announcements, community events,
@@ -112,29 +113,31 @@ function formatNewsDate($date)
         </p>
     </section>
 
-    <?php if ($errorMessage !== ''): ?>
+    <section class="news-list">
 
-        <section class="content-panel">
-            <p><?= htmlspecialchars($errorMessage, ENT_QUOTES, 'UTF-8') ?></p>
-        </section>
+        <?php if ($errorMessage !== ''): ?>
 
-    <?php elseif (empty($posts)): ?>
+            <div class="profile-card">
+                <p class="profile-error">
+                    <?= htmlspecialchars($errorMessage, ENT_QUOTES, 'UTF-8') ?>
+                </p>
+            </div>
 
-        <section class="content-panel">
-            <h2>No announcements yet</h2>
-            <p>
-                There are currently no announcements.
-                Please check again later.
-            </p>
-        </section>
+        <?php elseif (empty($posts)): ?>
 
-    <?php else: ?>
+            <div class="profile-card">
+                <h2>No Announcements Yet</h2>
+                <p>
+                    There are currently no announcements.
+                    Please check again later.
+                </p>
+            </div>
 
-        <section class="news-list">
+        <?php else: ?>
 
             <?php foreach ($posts as $post): ?>
 
-                <article class="content-panel">
+                <article class="profile-card">
 
                     <h2>
                         <?= htmlspecialchars(
@@ -173,6 +176,7 @@ function formatNewsDate($date)
                         strtotime($updatedAt) > strtotime($createdAt)
                     ):
                     ?>
+
                         <p class="news-date">
                             Last updated:
                             <?= htmlspecialchars(
@@ -181,15 +185,16 @@ function formatNewsDate($date)
                                 'UTF-8'
                             ) ?>
                         </p>
+
                     <?php endif; ?>
 
                 </article>
 
             <?php endforeach; ?>
 
-        </section>
+        <?php endif; ?>
 
-    <?php endif; ?>
+    </section>
 
 </main>
 
