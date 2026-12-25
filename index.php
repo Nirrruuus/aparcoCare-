@@ -1,4 +1,6 @@
-
 <?php
-echo "aparcoCare+ is running!";
+
+header('Location: auth/login.php');
+exit;
+
 ?>
