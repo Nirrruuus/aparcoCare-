@@ -5585,7 +5585,7 @@ body:has(a[href="complaints/index.php"]) .dashboard-container > p > .action-butt
     min-height: 350px;
     max-height: 735px;
 
-    background-image: url('/aparcoCare+/assets/img/dashback.png');
+    background-image: url('/assets/img/dashback.png');
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
@@ -6117,7 +6117,7 @@ body:has(.community-chat-panel) .site-footer {
     align-items: center;
     justify-content: center;
     padding: 65px 25px;
-    background-image: url('../img/complaintDash.png');
+    background-image: url('/assets/img/complaintDash.png');
     background-position: center;
     background-size: cover;
     background-repeat: no-repeat;
@@ -6370,7 +6370,7 @@ body:has(.community-chat-panel) .site-footer {
     align-items: center;
     justify-content: center;
     padding: 60px 25px;
-    background-image: url('../img/complDash.png');
+    background-image: url('/assets/img/complDash.png');
     background-position: center;
     background-size: cover;
     background-repeat: no-repeat;
