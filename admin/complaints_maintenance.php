@@ -24,7 +24,7 @@ $navUsername = htmlspecialchars(
 
     <title>Complaints and Maintenance | aparcoCare+</title>
 
-    <link rel="stylesheet" href="/aparcoCare+/assets/css/style.css?v=2">
+    <link rel="stylesheet" href="/assets/css/style.css?v=2">
 </head>
 
 <body>

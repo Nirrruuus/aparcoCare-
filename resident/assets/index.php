@@ -74,7 +74,7 @@ function assetStatusClass($status)
 
     <title>Equipment & Infrastructure | aparcoCare+</title>
 
-    <link rel="stylesheet" href="/aparcoCare+/assets/css/style.css?v=7">
+    <link rel="stylesheet" href="/assets/css/style.css?v=7">
 </head>
 
 <body>

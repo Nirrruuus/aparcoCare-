@@ -68,7 +68,7 @@ function formatNewsDate($date)
 
     <link
         rel="stylesheet"
-        href="/aparcoCare+/assets/css/style.css?v=6"
+        href="/assets/css/style.css?v=6"
     >
 </head>
 

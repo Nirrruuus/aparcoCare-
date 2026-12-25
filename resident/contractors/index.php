@@ -93,7 +93,7 @@ if (
     <title>Trusted Contractors | aparcoCare+</title>
 
     <link rel="stylesheet"
-          href="/aparcoCare+/assets/css/style.css?v=2">
+          href="/assets/css/style.css?v=2">
 </head>
 
 <body>

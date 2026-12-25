@@ -71,7 +71,7 @@ $openComplaints = (
 
     <title>Admin Dashboard | aparcoCare+</title>
 
-    <link rel="stylesheet" href="/aparcoCare+/assets/css/style.css?v=7">
+    <link rel="stylesheet" href="/assets/css/style.css?v=7">
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>

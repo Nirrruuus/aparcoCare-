@@ -126,7 +126,7 @@ $assetStatus = escapeAssetDelete($asset['assetStatus'] ?? '');
 
     <link
         rel="stylesheet"
-        href="/aparcoCare+/assets/css/style.css?v=3"
+        href="/assets/css/style.css?v=3"
     >
 </head>
 

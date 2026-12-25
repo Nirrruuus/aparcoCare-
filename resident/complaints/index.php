@@ -187,7 +187,7 @@ if (
 
     <link
         rel="stylesheet"
-        href="/aparcoCare+/assets/css/style.css?v=6"
+        href="/assets/css/style.css?v=6"
     >
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>

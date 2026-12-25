@@ -236,7 +236,7 @@ $username = $_SESSION['username'] ?? 'Admin';
 
     <link
         rel="stylesheet"
-        href="/aparcoCare+/assets/css/style.css?v=7"
+        href="/assets/css/style.css?v=7"
     >
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>

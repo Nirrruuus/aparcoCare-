@@ -78,7 +78,7 @@ function formatAssetDate($date)
 
     <link
         rel="stylesheet"
-        href="/aparcoCare+/assets/css/style.css?v=4"
+        href="/assets/css/style.css?v=4"
     >
 
     <style>

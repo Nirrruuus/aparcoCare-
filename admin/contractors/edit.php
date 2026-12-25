@@ -267,7 +267,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <link
         rel="stylesheet"
-        href="/aparcoCare+/assets/css/style.css?v=8"
+        href="/assets/css/style.css?v=8"
     >
 </head>
 

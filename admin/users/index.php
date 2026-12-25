@@ -114,7 +114,7 @@ foreach ($users as $user) {
 
     <title>User Management | aparcoCare+</title>
 
-    <link rel="stylesheet" href="/aparcoCare+/assets/css/style.css?v=3">
+    <link rel="stylesheet" href="/assets/css/style.css?v=3">
 </head>
 
 <body>

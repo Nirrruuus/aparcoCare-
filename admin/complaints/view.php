@@ -206,7 +206,7 @@ $resolutionNotes = $complaint['resolutionNotes'] ?? '';
 
     <title>Complaint Details | aparcoCare+</title>
 
-    <link rel="stylesheet" href="/aparcoCare+/assets/css/style.css?v=6">
+    <link rel="stylesheet" href="/assets/css/style.css?v=6">
 
 </head>
 
