@@ -1,4 +1,3 @@
-
 <?php
 
 require_once __DIR__ . '/../includes/auth_check.php';
@@ -149,15 +148,17 @@ function escapeProfileHtml($value): string
     );
 }
 
-// Retrieve the assigned unit number for display only.
+// Retrieve the assigned unit number and occupancy status.
 $unitNumber = 'Not assigned';
+$occupancyStatus = 'Not assigned';
 
 if (!empty($profile['unitId'])) {
     $unitResult = supabaseRequest(
         'GET',
         'unit',
         null,
-        '?select=unitNumber&unitId=eq.' . (int) $profile['unitId']
+        '?select=unitNumber,occupancyStatus&unitId=eq.'
+        . (int) $profile['unitId']
         . '&limit=1'
     );
 
@@ -166,7 +167,8 @@ if (!empty($profile['unitId'])) {
         is_array($unitResult['data']) &&
         count($unitResult['data']) === 1
     ) {
-        $unitNumber = $unitResult['data'][0]['unitNumber'];
+        $unitNumber = $unitResult['data'][0]['unitNumber'] ?? 'Not assigned';
+        $occupancyStatus = $unitResult['data'][0]['occupancyStatus'] ?? 'Not available';
     }
 }
 
@@ -182,12 +184,13 @@ $username = escapeProfileHtml($_SESSION['username'] ?? 'Resident');
     <title>My Profile | aparcoCare+</title>
     <link rel="stylesheet" href="/assets/css/style.css?v=2">
 </head>
-<body>
 
+<body>
 
 <!-- Navigation -->
 <header class="topbar">
     <div class="nav-container">
+
         <a href="dashboard.php" class="brand">
             aparco<span>Care+</span>
         </a>
@@ -214,44 +217,53 @@ $username = escapeProfileHtml($_SESSION['username'] ?? 'Resident');
             </a>
 
             <a href="../auth/logout.php" class="nav-link">
-                Log Out, <?= $username ?>
+                Logout, <?= $username ?>
             </a>
         </nav>
+
     </div>
 </header>
 
-
-<!-- Profile hero -->
+<!-- Profile Hero -->
 <section class="dashboard-hero">
     <div class="hero-content">
         <div class="hero-symbol" aria-hidden="true">♙</div>
         <h1>My Profile</h1>
-        <p>View and update your personal contact details.</p>
+        <p>Manage your personal information and view your residential details.</p>
     </div>
 </section>
 
-<main class="dashboard-container">
+<main class="page-container profile-page-container">
 
-    <section class="dashboard-section">
+    <div class="profile-heading">
         <h2>Personal Information</h2>
-        <p>Keep your contact details up to date.</p>
+        <p>View and update your account information.</p>
+    </div>
 
-        <?php if ($message !== ''): ?>
-            <p class="<?= $messageType === 'success' ? 'success' : 'error' ?>">
-                <?= escapeProfileHtml($message) ?>
-            </p>
-        <?php endif; ?>
+    <?php if ($message !== ''): ?>
+        <div class="profile-message <?= $messageType === 'success' ? 'profile-success' : 'profile-error' ?>">
+            <?= escapeProfileHtml($message) ?>
+        </div>
+    <?php endif; ?>
 
-        <form method="POST" action="profile.php" class="profile-form">
+    <section class="profile-card">
+
+        <form method="POST" action="profile.php">
+
             <input
                 type="hidden"
                 name="csrf_token"
                 value="<?= escapeProfileHtml($_SESSION['csrf_token']) ?>"
             >
 
+            <h3>Account Details</h3>
+            <p class="form-hint">
+                Update your username, email address and phone number below.
+            </p>
+
             <div class="profile-form-grid">
 
-                <div class="profile-field">
+                <div class="profile-form-group">
                     <label for="username">Username</label>
                     <input
                         type="text"
@@ -263,7 +275,7 @@ $username = escapeProfileHtml($_SESSION['username'] ?? 'Resident');
                     >
                 </div>
 
-                <div class="profile-field">
+                <div class="profile-form-group">
                     <label for="email">Email Address</label>
                     <input
                         type="email"
@@ -275,7 +287,7 @@ $username = escapeProfileHtml($_SESSION['username'] ?? 'Resident');
                     >
                 </div>
 
-                <div class="profile-field">
+                <div class="profile-form-group">
                     <label for="phoneNumber">Phone Number</label>
                     <input
                         type="tel"
@@ -286,7 +298,18 @@ $username = escapeProfileHtml($_SESSION['username'] ?? 'Resident');
                     >
                 </div>
 
-                <div class="profile-field">
+            </div>
+
+            <div class="profile-section-divider"></div>
+
+            <h3>Residential Details</h3>
+            <p class="form-hint">
+                Your residential information is managed by the administrator.
+            </p>
+
+            <div class="profile-form-grid">
+
+                <div class="profile-form-group">
                     <label for="unitNumber">Residential Unit</label>
                     <input
                         type="text"
@@ -294,21 +317,34 @@ $username = escapeProfileHtml($_SESSION['username'] ?? 'Resident');
                         value="<?= escapeProfileHtml($unitNumber) ?>"
                         readonly
                     >
-                    <small>Your assigned unit is managed by the administrator.</small>
+                </div>
+
+                <div class="profile-form-group">
+                    <label for="occupancyStatus">Occupancy Status</label>
+                    <input
+                        type="text"
+                        id="occupancyStatus"
+                        value="<?= escapeProfileHtml($occupancyStatus) ?>"
+                        readonly
+                    >
                 </div>
 
             </div>
 
             <div class="profile-form-actions">
-                <button type="submit" class="action-button">
-                    Save Changes
+
+                <button type="submit" class="profile-update-button">
+                    Update Profile
                 </button>
 
-                <a href="dashboard.php" class="profile-back-link">
+                <a href="dashboard.php" class="btn-back">
                     Back to Dashboard
                 </a>
+
             </div>
+
         </form>
+
     </section>
 
 </main>
@@ -319,6 +355,7 @@ $username = escapeProfileHtml($_SESSION['username'] ?? 'Resident');
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+
     const menuToggle = document.getElementById('menuToggle');
     const navMenu = document.getElementById('navMenu');
 
@@ -349,8 +386,8 @@ document.addEventListener('DOMContentLoaded', function () {
             closeMenu();
         }
     });
+
 });
 </script>
-
 </body>
 </html>
