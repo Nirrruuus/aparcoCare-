@@ -1,4 +1,3 @@
-
 <?php
 
 require_once __DIR__ . '/../includes/auth_check.php';
@@ -11,6 +10,10 @@ $username = htmlspecialchars(
     ENT_QUOTES,
     'UTF-8'
 );
+
+// Initial notification baseline.
+// Only complaints submitted after this time will trigger notifications.
+$notificationBaseline = gmdate('Y-m-d\TH:i:s.u\Z');
 
 // Get total user accounts
 $usersResult = supabaseRequest(
@@ -71,7 +74,7 @@ $openComplaints = (
 
     <title>Admin Dashboard | aparcoCare+</title>
 
-    <link rel="stylesheet" href="/assets/css/style.css?v=7">
+    <link rel="stylesheet" href="/assets/css/style.css?v=8">
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
@@ -112,10 +115,10 @@ $openComplaints = (
             </a>
 
             <a href="../auth/logout.php" class="nav-link">
-                Log Out, <?= $username ?>
+                Logout, <?= $username ?>
             </a>
 
-             <a
+            <a
                 href="alerts/index.php"
                 class="nav-link"
                 title="Operational Alerts"
@@ -124,13 +127,29 @@ $openComplaints = (
                 &#9888;
             </a>
 
-             <a
+            <a
                 href="news/index.php"
                 class="nav-link"
                 title="News Board"
                 aria-label="News Board"
             >
                 &#128680;
+            </a>
+
+            <!-- New Complaint Notifications -->
+            <a
+                href="complaints/index.php"
+                class="nav-link complaint-notification-link"
+                id="complaintNotificationLink"
+                title="New Complaint Notifications"
+                aria-label="New Complaint Notifications"
+            >
+                <span class="notification-bell">&#128276;</span>
+                <span
+                    class="notification-badge"
+                    id="complaintNotificationBadge"
+                    hidden
+                >0</span>
             </a>
 
         </nav>
@@ -156,6 +175,45 @@ $openComplaints = (
     </div>
 
 </section>
+
+
+<!-- Live Complaint Notification -->
+<div
+    class="complaint-notification-toast"
+    id="complaintNotificationToast"
+    role="status"
+    aria-live="polite"
+    hidden
+>
+
+    <div class="complaint-notification-icon">
+        &#128276;
+    </div>
+
+    <div class="complaint-notification-message">
+
+        <strong id="complaintNotificationTitle">
+            New complaint received
+        </strong>
+
+        <p id="complaintNotificationTime"></p>
+
+        <a href="complaints/index.php">
+            View Complaints
+        </a>
+
+    </div>
+
+    <button
+        type="button"
+        class="complaint-notification-close"
+        id="closeComplaintNotification"
+        aria-label="Close notification"
+    >
+        &times;
+    </button>
+
+</div>
 
 
 <main class="dashboard-container admin-dashboard-container">
@@ -257,14 +315,19 @@ $openComplaints = (
                 </a>
 
             </article>
+
         </div>
+
     </div>
+
 </main>
+
 
 <!-- Footer -->
 <footer class="site-footer">
     &copy; <?= date('Y') ?> aparcoCare+ Residential Management System
 </footer>
+
 
 <!-- Responsive Navigation -->
 <script>
@@ -280,10 +343,7 @@ document.addEventListener('DOMContentLoaded', function () {
     function closeMenu() {
         navMenu.classList.remove('is-open');
 
-        menuToggle.setAttribute(
-            'aria-expanded',
-            'false'
-        );
+        menuToggle.setAttribute('aria-expanded', 'false');
     }
 
     menuToggle.addEventListener('click', function () {
@@ -403,6 +463,214 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
     });
+
+});
+</script>
+
+
+<!-- Live Complaint Notification -->
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const notificationUrl = 'complaint_notifications.php';
+
+    const badge = document.getElementById(
+        'complaintNotificationBadge'
+    );
+
+    const toast = document.getElementById(
+        'complaintNotificationToast'
+    );
+
+    const notificationTitle = document.getElementById(
+        'complaintNotificationTitle'
+    );
+
+    const notificationTime = document.getElementById(
+        'complaintNotificationTime'
+    );
+
+    const closeButton = document.getElementById(
+        'closeComplaintNotification'
+    );
+
+    let lastCheckedTime = <?= json_encode($notificationBaseline) ?>;
+
+    let notificationCount = 0;
+    let toastTimeout = null;
+    let requestInProgress = false;
+
+    // Prevent duplicate notifications within this dashboard session.
+    const seenComplaintIds = new Set();
+
+    function formatMalaysiaTime(dateValue) {
+
+        const date = new Date(dateValue);
+
+        if (Number.isNaN(date.getTime())) {
+            return 'Time unavailable';
+        }
+
+        return date.toLocaleTimeString('en-MY', {
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: true,
+            timeZone: 'Asia/Kuala_Lumpur'
+        });
+
+    }
+
+    function showNotification(newComplaints) {
+
+        const count = newComplaints.length;
+
+        if (count === 0) {
+            return;
+        }
+
+        notificationCount += count;
+
+        badge.textContent = notificationCount > 99
+            ? '99+'
+            : String(notificationCount);
+
+        badge.hidden = false;
+
+        const latestComplaint = newComplaints[
+            newComplaints.length - 1
+        ];
+
+        const time = formatMalaysiaTime(
+            latestComplaint.createdTime
+        );
+
+        notificationTitle.textContent =
+            'New (' + count + ') complaint' +
+            (count === 1 ? '' : 's') +
+            ' received';
+
+        notificationTime.textContent =
+            'Received at ' + time;
+
+        toast.hidden = false;
+
+        toast.classList.remove('notification-show');
+
+        requestAnimationFrame(function () {
+            toast.classList.add('notification-show');
+        });
+
+        if (toastTimeout !== null) {
+            clearTimeout(toastTimeout);
+        }
+
+        toastTimeout = setTimeout(function () {
+
+            toast.classList.remove('notification-show');
+
+            setTimeout(function () {
+                toast.hidden = true;
+            }, 300);
+
+        }, 12000);
+
+    }
+
+    async function checkNewComplaints() {
+
+        if (requestInProgress) {
+            return;
+        }
+
+        requestInProgress = true;
+
+        // Capture the request start time so complaints submitted
+        // while the request is running can be picked up next time.
+        const requestStartedAt = new Date().toISOString();
+
+        try {
+
+            const response = await fetch(
+                notificationUrl +
+                '?since=' + encodeURIComponent(lastCheckedTime),
+                {
+                    method: 'GET',
+                    cache: 'no-store',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error('Notification request failed.');
+            }
+
+            const result = await response.json();
+
+            if (!result.success || !Array.isArray(result.notifications)) {
+                throw new Error('Invalid notification response.');
+            }
+
+            const newComplaints = [];
+
+            result.notifications.forEach(function (complaint) {
+
+                const complaintId = String(
+                    complaint.complaintId ?? ''
+                );
+
+                if (
+                    complaintId !== '' &&
+                    !seenComplaintIds.has(complaintId)
+                ) {
+
+                    seenComplaintIds.add(complaintId);
+
+                    newComplaints.push(complaint);
+
+                }
+
+            });
+
+            lastCheckedTime = requestStartedAt;
+
+            if (newComplaints.length > 0) {
+                showNotification(newComplaints);
+            }
+
+        } catch (error) {
+
+            // Keep the previous timestamp so the next check
+            // can retry without skipping complaints.
+            console.error(
+                'Complaint notification error:',
+                error
+            );
+
+        } finally {
+
+            requestInProgress = false;
+
+        }
+
+    }
+
+    closeButton.addEventListener('click', function () {
+
+        toast.classList.remove('notification-show');
+
+        setTimeout(function () {
+            toast.hidden = true;
+        }, 300);
+
+    });
+
+    // First check and then repeat every 10 seconds.
+    checkNewComplaints();
+
+    setInterval(checkNewComplaints, 10000);
 
 });
 </script>
