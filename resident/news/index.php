@@ -104,16 +104,14 @@ function formatNewsDate($date)
 </header>
 
 <main class="page-container profile-page-container">
-
-    <section class="profile-heading">
+    <section class="news-list">
+     <section class="profile-heading">
         <h1>News Board</h1>
         <p>
             Stay updated with announcements, community events,
             maintenance notices, and important updates.
         </p>
     </section>
-
-    <section class="news-list">
 
         <?php if ($errorMessage !== ''): ?>
 
