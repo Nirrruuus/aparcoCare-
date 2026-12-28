@@ -1,8 +1,6 @@
 <?php
-
 require_once __DIR__ . '/../../includes/auth_check.php';
 requireRole(['resident']);
-
 require_once __DIR__ . '/../../config/supabase.php';
 
 $username = htmlspecialchars(
@@ -11,7 +9,7 @@ $username = htmlspecialchars(
     'UTF-8'
 );
 
-function escapeHtml($value): string
+function escapeHtml($value)
 {
     return htmlspecialchars(
         (string) ($value ?? ''),
@@ -20,122 +18,125 @@ function escapeHtml($value): string
     );
 }
 
+// Get active contractors
+$contractorResult = supabaseRequest(
+    'GET',
+    'contractor',
+    null,
+    '?select=contractorId,contractorName,contactNumber,email,serviceType,address,contractorStatus'
+    . '&contractorStatus=eq.Active'
+    . '&order=contractorName.asc'
+);
+
 $contractors = [];
-$contractorCategories = [];
+$categoriesByContractor = [];
 $errorMessage = '';
 
-try {
+if (
+    !isset($contractorResult['success']) ||
+    !$contractorResult['success']
+) {
+    $errorMessage = 'Unable to load trusted contractors. Please try again later.';
+} else {
+    $contractors = is_array($contractorResult['data'] ?? null)
+        ? $contractorResult['data']
+        : [];
 
-    // Retrieve active contractors using the original database columns.
-    $response = supabaseRequest(
+    // Get contractor-category relationships
+    $linkResult = supabaseRequest(
         'GET',
-        'contractor',
-        [
-            'select' => 'contractorId,contractorName,contactNumber,email,serviceType,address,contractorStatus',
-            'contractorStatus' => 'eq.Active',
-            'order' => 'contractorName.asc'
-        ]
+        'contractor_category',
+        null,
+        '?select=contractorId,categoryId'
     );
 
-    if (isset($response['error'])) {
-        $errorMessage = 'Unable to load contractors at the moment.';
-    } elseif (is_array($response)) {
-        $contractors = $response;
-    }
+    // Get complaint categories
+    $categoryResult = supabaseRequest(
+        'GET',
+        'complaint_category',
+        null,
+        '?select=categoryId,categoryName&order=categoryName.asc'
+    );
 
-    // Retrieve contractor service categories.
-    if (empty($errorMessage) && !empty($contractors)) {
+    if (
+        isset($linkResult['success'], $categoryResult['success']) &&
+        $linkResult['success'] &&
+        $categoryResult['success']
+    ) {
+        $categoryNames = [];
 
-        $categoryResponse = supabaseRequest(
-            'GET',
-            'contractor_category',
-            [
-                'select' => 'contractorId,complaint_category(categoryName)'
-            ]
-        );
+        foreach (($categoryResult['data'] ?? []) as $category) {
+            $categoryNames[(string) $category['categoryId']] =
+                $category['categoryName'];
+        }
 
-        if (is_array($categoryResponse) && !isset($categoryResponse['error'])) {
+        foreach (($linkResult['data'] ?? []) as $link) {
+            $contractorId = (string) $link['contractorId'];
+            $categoryId = (string) $link['categoryId'];
 
-            foreach ($categoryResponse as $categoryLink) {
-
-                $contractorId = $categoryLink['contractorId'] ?? null;
-
-                $categoryName = $categoryLink['complaint_category']['categoryName'] ?? null;
-
-                if ($contractorId !== null && !empty($categoryName)) {
-                    $contractorCategories[$contractorId][] = $categoryName;
-                }
+            if (isset($categoryNames[$categoryId])) {
+                $categoriesByContractor[$contractorId][] =
+                    $categoryNames[$categoryId];
             }
         }
     }
-
-} catch (Throwable $e) {
-    $errorMessage = 'Unable to load contractors at the moment.';
 }
-
 ?>
 
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Contractors | aparcoCare+</title>
+    <title>Trusted Contractors | aparcoCare+</title>
 
-    <link rel="stylesheet" href="../../assets/css/style.css?v=6">
+    <link rel="stylesheet"
+          href="/assets/css/style.css?v=2">
 </head>
 
 <body>
 
 <header class="topbar">
-
     <div class="nav-container">
 
         <a href="../dashboard.php" class="brand">
-            aparcoCare+
+            aparco<span>Care+</span>
         </a>
 
         <button
             class="menu-toggle"
             id="menuToggle"
+            type="button"
             aria-label="Toggle navigation"
+            aria-expanded="false"
         >
             ☰
         </button>
 
         <nav class="nav-menu" id="navMenu">
-
             <a href="../dashboard.php" class="nav-link">Home</a>
 
             <a href="../profile.php" class="nav-link">Profile</a>
 
             <a href="../../chat/index.php" class="nav-link">Chat</a>
 
-            <a href="../../auth/logout.php" class="nav-link">
-                Logout, <?= $username ?>
-            </a>
-
+            <a href="../../auth/logout.php" class="nav-link">Log Out, <?= $username ?></a>
         </nav>
 
     </div>
-
 </header>
 
 <main class="contractors-page">
-
-    <div class="contractors-heading">
-
-        <h1>Our Contractors</h1>
-
+    <div class="contractors-heading" style="text-align: center;">
+        <h1>Trusted Contractors</h1>
         <p>
-            View the contractors responsible for maintaining your residential community.
+            View available contractors and their services
+            for your residential maintenance needs.
         </p>
-
     </div>
 
-    <?php if (!empty($errorMessage)): ?>
+    <?php if ($errorMessage !== ''): ?>
 
         <div class="contractors-message error">
             <?= escapeHtml($errorMessage) ?>
@@ -144,7 +145,7 @@ try {
     <?php elseif (empty($contractors)): ?>
 
         <div class="contractors-message">
-            No active contractors are currently available.
+            No active contractors are available at the moment.
         </div>
 
     <?php else: ?>
@@ -154,92 +155,59 @@ try {
             <?php foreach ($contractors as $contractor): ?>
 
                 <?php
-                $contractorId = $contractor['contractorId'] ?? '';
+                $contractorId = (string) $contractor['contractorId'];
 
-                $categories = $contractorCategories[$contractorId] ?? [];
-
-                $status = $contractor['contractorStatus'] ?? 'Not provided';
-
-                $statusClass = strtolower(
-                    preg_replace('/[^a-zA-Z0-9]+/', '-', $status)
-                );
-
-                $email = trim((string) ($contractor['email'] ?? ''));
-
-                $contactNumber = trim(
-                    (string) ($contractor['contactNumber'] ?? '')
-                );
+                $categories = $categoriesByContractor[$contractorId] ?? [];
                 ?>
 
-                <div class="contractor-card">
+                <article class="contractor-card">
 
                     <div class="contractor-card-header">
-
                         <div>
-
                             <h2>
-                                <?= escapeHtml($contractor['contractorName'] ?? 'Unnamed Contractor') ?>
+                                <?= escapeHtml($contractor['contractorName']) ?>
                             </h2>
 
                             <p class="contractor-speciality">
-                                <?= escapeHtml($contractor['serviceType'] ?? 'Not provided') ?>
+                                <?= escapeHtml($contractor['serviceType']) ?>
                             </p>
-
                         </div>
 
-                        <span class="contractor-status <?= escapeHtml($statusClass) ?>">
-                            <?= escapeHtml($status) ?>
+                        <span class="contractor-status">
+                            Active
                         </span>
-
                     </div>
 
                     <div class="contractor-detail">
-
                         <span class="contractor-detail-label">
                             Contact Number
                         </span>
 
-                        <?php if (!empty($contactNumber)): ?>
-
-                            <a href="tel:<?= escapeHtml($contactNumber) ?>">
-                                <?= escapeHtml($contactNumber) ?>
+                        <?php if (!empty($contractor['contactNumber'])): ?>
+                            <a href="tel:<?= escapeHtml($contractor['contactNumber']) ?>">
+                                <?= escapeHtml($contractor['contactNumber']) ?>
                             </a>
-
                         <?php else: ?>
-
                             <span>Not provided</span>
-
                         <?php endif; ?>
-
                     </div>
 
                     <div class="contractor-detail">
-
                         <span class="contractor-detail-label">
                             Email
                         </span>
 
-                        <?php if (
-                            !empty($email) &&
-                            filter_var($email, FILTER_VALIDATE_EMAIL)
-                        ): ?>
-
-                            <a href="mailto:<?= escapeHtml($email) ?>">
-                                <?= escapeHtml($email) ?>
+                        <?php if (!empty($contractor['email'])): ?>
+                            <a href="mailto:<?= escapeHtml($contractor['email']) ?>">
+                                <?= escapeHtml($contractor['email']) ?>
                             </a>
-
                         <?php else: ?>
-
                             <span>Not provided</span>
-
                         <?php endif; ?>
-
                     </div>
 
                     <?php if (!empty($contractor['address'])): ?>
-
                         <div class="contractor-detail">
-
                             <span class="contractor-detail-label">
                                 Address
                             </span>
@@ -247,40 +215,36 @@ try {
                             <span>
                                 <?= escapeHtml($contractor['address']) ?>
                             </span>
-
                         </div>
-
                     <?php endif; ?>
 
                     <div class="contractor-categories">
-
                         <span class="contractor-detail-label">
-                            Service Categories
+                            Handles These Complaint Categories
                         </span>
 
                         <div class="contractor-category-list">
 
                             <?php if (!empty($categories)): ?>
 
-                                <?php foreach ($categories as $category): ?>
-
+                                <?php foreach ($categories as $categoryName): ?>
                                     <span class="contractor-category">
-                                        <?= escapeHtml($category) ?>
+                                        <?= escapeHtml($categoryName) ?>
                                     </span>
-
                                 <?php endforeach; ?>
 
                             <?php else: ?>
 
-                                <span>Not provided</span>
+                                <span class="contractor-category">
+                                    Not specified
+                                </span>
 
                             <?php endif; ?>
 
                         </div>
-
                     </div>
 
-                </div>
+                </article>
 
             <?php endforeach; ?>
 
@@ -291,27 +255,31 @@ try {
 </main>
 
 <footer class="footer">
-
-    <p>
-        &copy; <?= date('Y') ?> aparcoCare+. All rights reserved.
-    </p>
-
+    <p>&copy; <?= date('Y') ?> aparcoCare+. All rights reserved.</p>
 </footer>
 
 <script>
-document.addEventListener('DOMContentLoaded', function () {
+const menuToggle = document.getElementById('menuToggle');
+const navMenu = document.getElementById('navMenu');
 
-    const menuToggle = document.getElementById('menuToggle');
-    const navMenu = document.getElementById('navMenu');
+menuToggle.addEventListener('click', function () {
+    const isOpen = navMenu.classList.toggle('is-open');
 
-    if (menuToggle && navMenu) {
+    menuToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+});
 
-        menuToggle.addEventListener('click', function () {
-            navMenu.classList.toggle('is-open');
-        });
+navMenu.querySelectorAll('.nav-link').forEach(function (link) {
+    link.addEventListener('click', function () {
+        navMenu.classList.remove('is-open');
+        menuToggle.setAttribute('aria-expanded', 'false');
+    });
+});
 
+window.addEventListener('resize', function () {
+    if (window.innerWidth > 760) {
+        navMenu.classList.remove('is-open');
+        menuToggle.setAttribute('aria-expanded', 'false');
     }
-
 });
 </script>
 </body>
