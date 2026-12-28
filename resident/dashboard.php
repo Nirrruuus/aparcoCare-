@@ -64,14 +64,19 @@ $username = htmlspecialchars(
                 Log Out, <?= $username ?>
             </a>
 
-            <!-- News Board Notification -->
+           <!-- News Board Notification -->
             <a
                 href="news/index.php"
-                class="nav-link"
+                class="nav-link news-board-link"
                 title="News Board"
                 aria-label="News Board"
             >
-                &#128680;
+            &#128680;
+            <span
+             id="newsNotificationBadge"
+             class="news-notification-badge"
+             hidden
+            >0</span>
             </a>
 
         </nav>
@@ -229,6 +234,89 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
     });
+    // News Board Notifications
+const newsNotificationBadge = document.getElementById(
+    'newsNotificationBadge'
+);
+
+const newsNotificationSince = new Date().toISOString();
+
+const seenNewsIds = new Set();
+
+let newsNotificationCount = 0;
+
+function updateNewsNotificationBadge() {
+
+    if (!newsNotificationBadge) {
+        return;
+    }
+
+    if (newsNotificationCount > 0) {
+
+        newsNotificationBadge.textContent = newsNotificationCount;
+        newsNotificationBadge.hidden = false;
+
+    } else {
+
+        newsNotificationBadge.hidden = true;
+
+    }
+}
+
+async function checkNewsNotifications() {
+
+    try {
+
+        const response = await fetch(
+            'news_notifications.php?since=' +
+            encodeURIComponent(newsNotificationSince),
+            {
+                method: 'GET',
+                cache: 'no-store',
+                headers: {
+                    'Accept': 'application/json'
+                }
+            }
+        );
+
+        if (!response.ok) {
+            return;
+        }
+
+        const result = await response.json();
+
+        if (!result.success || !Array.isArray(result.data)) {
+            return;
+        }
+
+        result.data.forEach(function (news) {
+
+            const newsId = String(news.postId);
+
+            if (!seenNewsIds.has(newsId)) {
+
+                seenNewsIds.add(newsId);
+
+                newsNotificationCount++;
+
+            }
+
+        });
+
+        updateNewsNotificationBadge();
+
+    } catch (error) {
+
+        console.error('Unable to check news notifications:', error);
+
+    }
+
+}
+
+// Check immediately and every 10 seconds.
+checkNewsNotifications();
+
+setInterval(checkNewsNotifications, 10000);
 
 });
 </script>
