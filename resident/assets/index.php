@@ -1,3 +1,4 @@
+
 <?php
 
 require_once __DIR__ . '/../../includes/auth_check.php';
@@ -5,31 +6,13 @@ requireRole(['resident']);
 
 require_once __DIR__ . '/../../config/supabase.php';
 
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_start();
-}
-
-$username = $_SESSION['username'] ?? 'Resident';
-
-$result = supabaseRequest(
-    'GET',
-    'asset',
-    null,
-    '?select=assetId,assetName,assetCategory,assetLocation,purchaseDate,installationDate,warrantyExpiry,lastServiceDate,nextServiceDate,serviceHistory,assetStatus&order=assetName.asc'
+$username = htmlspecialchars(
+    $_SESSION['username'] ?? 'Resident',
+    ENT_QUOTES,
+    'UTF-8'
 );
 
-$assets = [];
-
-if (
-    isset($result['success']) &&
-    $result['success'] === true &&
-    isset($result['data']) &&
-    is_array($result['data'])
-) {
-    $assets = $result['data'];
-}
-
-function assetEscape($value)
+function escapeHtml($value)
 {
     return htmlspecialchars(
         (string) ($value ?? ''),
@@ -38,7 +21,7 @@ function assetEscape($value)
     );
 }
 
-function assetFormatDate($value)
+function formatAssetDate($value)
 {
     if (empty($value)) {
         return 'Not recorded';
@@ -49,21 +32,27 @@ function assetFormatDate($value)
     return $timestamp ? date('d M Y', $timestamp) : 'Not recorded';
 }
 
-function assetStatusClass($status)
-{
-    switch ($status) {
-        case 'Active':
-            return 'status-active';
+// Get asset records
+$assetResult = supabaseRequest(
+    'GET',
+    'asset',
+    null,
+    '?select=assetId,assetName,assetCategory,assetLocation,purchaseDate,installationDate,warrantyExpiry,lastServiceDate,nextServiceDate,serviceHistory,assetStatus'
+    . '&order=assetName.asc'
+);
 
-        case 'Under Maintenance':
-            return 'status-maintenance';
+$assets = [];
+$errorMessage = '';
 
-        case 'Retired':
-            return 'status-retired';
-
-        default:
-            return '';
-    }
+if (
+    !isset($assetResult['success']) ||
+    !$assetResult['success']
+) {
+    $errorMessage = 'Unable to load asset records. Please try again later.';
+} else {
+    $assets = is_array($assetResult['data'] ?? null)
+        ? $assetResult['data']
+        : [];
 }
 
 ?>
@@ -77,7 +66,8 @@ function assetStatusClass($status)
 
     <title>Equipment & Infrastructure | aparcoCare+</title>
 
-    <link rel="stylesheet" href="/assets/css/style.css?v=7">
+    <link rel="stylesheet"
+          href="/assets/css/style.css?v=2">
 </head>
 
 <body>
@@ -115,7 +105,7 @@ function assetStatusClass($status)
             </a>
 
             <a href="../../auth/logout.php" class="nav-link">
-                Logout, <?= assetEscape(ucfirst($username)) ?>
+                Logout, <?= $username ?>
             </a>
 
         </nav>
@@ -125,137 +115,199 @@ function assetStatusClass($status)
 
 
 <!-- Main Content -->
-<main class="page-container profile-page-container">
+<main class="contractors-page">
 
-    <div class="profile-heading">
+    <div class="contractors-heading" style="text-align: center;">
+
         <h1>Equipment & Infrastructure</h1>
-        <p>View equipment and infrastructure information within your residential community.</p>
+
+        <p>
+            View available equipment and infrastructure records
+            within your residential community.
+        </p>
+
     </div>
 
-    <section class="contractors-panel">
 
-        <div class="section-heading">
-            <div>
-                <h2>Asset Records</h2>
-                <p><?= count($assets) ?> asset record(s) available</p>
-            </div>
+    <?php if ($errorMessage !== ''): ?>
+
+        <div class="contractors-message error">
+            <?= escapeHtml($errorMessage) ?>
         </div>
 
-        <?php if (empty($assets)): ?>
 
-            <div class="empty-state">
-                <h3>No asset records available</h3>
-                <p>
-                    Equipment and infrastructure records will appear here
-                    when management adds them.
-                </p>
-            </div>
+    <?php elseif (empty($assets)): ?>
 
-        <?php else: ?>
+        <div class="contractors-message">
+            No asset records are available at the moment.
+        </div>
 
-            <div class="contractor-list">
 
-                <?php foreach ($assets as $asset): ?>
+    <?php else: ?>
 
-                    <article class="contractor-item">
+        <div class="contractors-grid">
 
-                        <div class="contractor-info">
+            <?php foreach ($assets as $asset): ?>
 
-                            <div class="contractor-main-info">
+                <article class="contractor-card">
 
-                                <h3>
-                                    <?= assetEscape($asset['assetName'] ?? 'Unnamed Asset') ?>
-                                </h3>
+                    <!-- Asset Header -->
+                    <div class="contractor-card-header">
 
-                                <p>
-                                    <?= assetEscape($asset['assetCategory'] ?? 'Uncategorised') ?>
-                                </p>
+                        <div>
 
-                            </div>
+                            <h2>
+                                <?= escapeHtml($asset['assetName'] ?? 'Unnamed Asset') ?>
+                            </h2>
 
-                            <span class="asset-status <?= assetStatusClass($asset['assetStatus'] ?? '') ?>">
-                                <?= assetEscape($asset['assetStatus'] ?? 'Unknown') ?>
-                            </span>
+                            <p class="contractor-speciality">
+                                <?= escapeHtml($asset['assetCategory'] ?? 'Uncategorised') ?>
+                            </p>
 
                         </div>
 
-                        <div class="contractor-details">
+                        <span class="contractor-status <?= strtolower(str_replace(' ', '-', $asset['assetStatus'] ?? 'unknown')) ?>">
+                            <?= escapeHtml($asset['assetStatus'] ?? 'Unknown') ?>
+                        </span>
 
-                            <div>
-                                <span class="asset-detail-label">Location</span>
-                                <p><?= assetEscape($asset['assetLocation'] ?? 'Not recorded') ?></p>
-                            </div>
+                    </div>
 
-                            <div>
-                                <span class="asset-detail-label">Installation Date</span>
-                                <p><?= assetFormatDate($asset['installationDate'] ?? null) ?></p>
-                            </div>
 
-                            <div>
-                                <span class="asset-detail-label">Purchase Date</span>
-                                <p><?= assetFormatDate($asset['purchaseDate'] ?? null) ?></p>
-                            </div>
+                    <!-- Asset Location -->
+                    <div class="contractor-detail">
 
-                            <div>
-                                <span class="asset-detail-label">Warranty Expiry</span>
-                                <p><?= assetFormatDate($asset['warrantyExpiry'] ?? null) ?></p>
-                            </div>
+                        <span class="contractor-detail-label">
+                            Location
+                        </span>
 
-                            <div>
-                                <span class="asset-detail-label">Last Service</span>
-                                <p><?= assetFormatDate($asset['lastServiceDate'] ?? null) ?></p>
-                            </div>
+                        <span>
+                            <?= escapeHtml($asset['assetLocation'] ?? 'Not recorded') ?>
+                        </span>
 
-                            <div>
-                                <span class="asset-detail-label">Next Scheduled Service</span>
-                                <p><?= assetFormatDate($asset['nextServiceDate'] ?? null) ?></p>
-                            </div>
+                    </div>
 
-                        </div>
 
-                        <div class="asset-history">
+                    <!-- Installation Date -->
+                    <div class="contractor-detail">
 
-                            <h4>Service History</h4>
+                        <span class="contractor-detail-label">
+                            Installation Date
+                        </span>
+
+                        <span>
+                            <?= formatAssetDate($asset['installationDate'] ?? null) ?>
+                        </span>
+
+                    </div>
+
+
+                    <!-- Purchase Date -->
+                    <div class="contractor-detail">
+
+                        <span class="contractor-detail-label">
+                            Purchase Date
+                        </span>
+
+                        <span>
+                            <?= formatAssetDate($asset['purchaseDate'] ?? null) ?>
+                        </span>
+
+                    </div>
+
+
+                    <!-- Warranty Expiry -->
+                    <div class="contractor-detail">
+
+                        <span class="contractor-detail-label">
+                            Warranty Expiry
+                        </span>
+
+                        <span>
+                            <?= formatAssetDate($asset['warrantyExpiry'] ?? null) ?>
+                        </span>
+
+                    </div>
+
+
+                    <!-- Last Service -->
+                    <div class="contractor-detail">
+
+                        <span class="contractor-detail-label">
+                            Last Service
+                        </span>
+
+                        <span>
+                            <?= formatAssetDate($asset['lastServiceDate'] ?? null) ?>
+                        </span>
+
+                    </div>
+
+
+                    <!-- Next Service -->
+                    <div class="contractor-detail">
+
+                        <span class="contractor-detail-label">
+                            Next Scheduled Service
+                        </span>
+
+                        <span>
+                            <?= formatAssetDate($asset['nextServiceDate'] ?? null) ?>
+                        </span>
+
+                    </div>
+
+
+                    <!-- Service History -->
+                    <div class="contractor-categories">
+
+                        <span class="contractor-detail-label">
+                            Service History
+                        </span>
+
+                        <div class="contractor-category-list">
 
                             <?php if (!empty(trim((string) ($asset['serviceHistory'] ?? '')))): ?>
 
-                                <p>
-                                    <?= nl2br(assetEscape($asset['serviceHistory'])) ?>
-                                </p>
+                                <span class="contractor-category">
+                                    <?= nl2br(escapeHtml($asset['serviceHistory'])) ?>
+                                </span>
 
                             <?php else: ?>
 
-                                <p class="muted-text">
-                                    No service history has been recorded.
-                                </p>
+                                <span class="contractor-category">
+                                    No service history recorded
+                                </span>
 
                             <?php endif; ?>
 
                         </div>
 
-                    </article>
+                    </div>
 
-                <?php endforeach; ?>
+                </article>
 
-            </div>
+            <?php endforeach; ?>
 
-        <?php endif; ?>
+        </div>
 
-    </section>
+    <?php endif; ?>
 
 </main>
 
 
 <!-- Footer -->
-<footer class="site-footer">
+<footer class="footer">
+
     <p>
         &copy; <?= date('Y') ?> aparcoCare+. All rights reserved.
     </p>
+
 </footer>
 
 
 <!-- Navigation Script -->
 <script>
+
 const menuToggle = document.getElementById('menuToggle');
 const navMenu = document.getElementById('navMenu');
 
@@ -272,7 +324,7 @@ if (menuToggle && navMenu) {
 
     });
 
-    navMenu.querySelectorAll('a').forEach(function (link) {
+    navMenu.querySelectorAll('.nav-link').forEach(function (link) {
 
         link.addEventListener('click', function () {
 
@@ -297,6 +349,7 @@ if (menuToggle && navMenu) {
     });
 
 }
+
 </script>
 </body>
 </html>
