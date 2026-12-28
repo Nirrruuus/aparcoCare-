@@ -1,4 +1,3 @@
-
 <?php
 
 require_once __DIR__ . '/../../includes/auth_check.php';
@@ -32,7 +31,11 @@ if (
 
 function assetEscape($value)
 {
-    return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES, 'UTF-8');
+    return htmlspecialchars(
+        (string) ($value ?? ''),
+        ENT_QUOTES,
+        'UTF-8'
+    );
 }
 
 function assetFormatDate($value)
@@ -123,29 +126,25 @@ function assetStatusClass($status)
 
 <!-- Main Content -->
 <main class="page-container profile-page-container">
-    
-   
-    <section class="profile-card asset-records-panel">
 
     <div class="profile-heading">
         <h1>Equipment & Infrastructure</h1>
+        <p>View equipment and infrastructure information within your residential community.</p>
     </div>
+
+    <section class="contractors-panel">
+
         <div class="section-heading">
             <div>
                 <h2>Asset Records</h2>
-
-                <p>
-                    <?= count($assets) ?> asset record(s) available
-                </p>
+                <p><?= count($assets) ?> asset record(s) available</p>
             </div>
         </div>
-
 
         <?php if (empty($assets)): ?>
 
             <div class="empty-state">
                 <h3>No asset records available</h3>
-
                 <p>
                     Equipment and infrastructure records will appear here
                     when management adds them.
@@ -154,22 +153,24 @@ function assetStatusClass($status)
 
         <?php else: ?>
 
-            <div class="asset-card-grid">
+            <div class="contractor-list">
 
                 <?php foreach ($assets as $asset): ?>
 
-                    <article class="asset-card">
+                    <article class="contractor-item">
 
-                        <div class="asset-card-header">
+                        <div class="contractor-info">
 
-                            <div>
+                            <div class="contractor-main-info">
+
                                 <h3>
-                                    <?= assetEscape($asset['assetName'] ?? '') ?>
+                                    <?= assetEscape($asset['assetName'] ?? 'Unnamed Asset') ?>
                                 </h3>
 
-                                <p class="asset-category">
+                                <p>
                                     <?= assetEscape($asset['assetCategory'] ?? 'Uncategorised') ?>
                                 </p>
+
                             </div>
 
                             <span class="asset-status <?= assetStatusClass($asset['assetStatus'] ?? '') ?>">
@@ -178,53 +179,39 @@ function assetStatusClass($status)
 
                         </div>
 
-
-                        <div class="asset-details">
+                        <div class="contractor-details">
 
                             <div>
                                 <span class="asset-detail-label">Location</span>
-                                <p>
-                                    <?= assetEscape($asset['assetLocation'] ?? 'Not recorded') ?>
-                                </p>
+                                <p><?= assetEscape($asset['assetLocation'] ?? 'Not recorded') ?></p>
                             </div>
 
                             <div>
                                 <span class="asset-detail-label">Installation Date</span>
-                                <p>
-                                    <?= assetFormatDate($asset['installationDate'] ?? null) ?>
-                                </p>
-                            </div>
-
-                            <div>
-                                <span class="asset-detail-label">Warranty Expiry</span>
-                                <p>
-                                    <?= assetFormatDate($asset['warrantyExpiry'] ?? null) ?>
-                                </p>
-                            </div>
-
-                            <div>
-                                <span class="asset-detail-label">Last Service</span>
-                                <p>
-                                    <?= assetFormatDate($asset['lastServiceDate'] ?? null) ?>
-                                </p>
-                            </div>
-
-                            <div>
-                                <span class="asset-detail-label">Next Scheduled Service</span>
-                                <p>
-                                    <?= assetFormatDate($asset['nextServiceDate'] ?? null) ?>
-                                </p>
+                                <p><?= assetFormatDate($asset['installationDate'] ?? null) ?></p>
                             </div>
 
                             <div>
                                 <span class="asset-detail-label">Purchase Date</span>
-                                <p>
-                                    <?= assetFormatDate($asset['purchaseDate'] ?? null) ?>
-                                </p>
+                                <p><?= assetFormatDate($asset['purchaseDate'] ?? null) ?></p>
+                            </div>
+
+                            <div>
+                                <span class="asset-detail-label">Warranty Expiry</span>
+                                <p><?= assetFormatDate($asset['warrantyExpiry'] ?? null) ?></p>
+                            </div>
+
+                            <div>
+                                <span class="asset-detail-label">Last Service</span>
+                                <p><?= assetFormatDate($asset['lastServiceDate'] ?? null) ?></p>
+                            </div>
+
+                            <div>
+                                <span class="asset-detail-label">Next Scheduled Service</span>
+                                <p><?= assetFormatDate($asset['nextServiceDate'] ?? null) ?></p>
                             </div>
 
                         </div>
-
 
                         <div class="asset-history">
 
@@ -255,7 +242,7 @@ function assetStatusClass($status)
         <?php endif; ?>
 
     </section>
-    
+
 </main>
 
 
