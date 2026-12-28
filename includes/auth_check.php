@@ -1,4 +1,3 @@
-
 <?php
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
@@ -6,7 +5,7 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 }
 
 if (!isset($_SESSION['user_id'])) {
-    header('Location: /aparcoCare+/auth/login.php');
+    header('Location: /auth/login.php');
     exit;
 }
 
