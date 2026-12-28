@@ -13,31 +13,26 @@ $username = htmlspecialchars(
 
 function escapeHtml($value): string
 {
-    return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES, 'UTF-8');
-}
-
-function formatContractorDate($date): string
-{
-    if (empty($date)) {
-        return 'Not provided';
-    }
-
-    try {
-        return date('d M Y', strtotime($date));
-    } catch (Throwable $e) {
-        return 'Not provided';
-    }
+    return htmlspecialchars(
+        (string) ($value ?? ''),
+        ENT_QUOTES,
+        'UTF-8'
+    );
 }
 
 $contractors = [];
+$contractorCategories = [];
 $errorMessage = '';
 
 try {
+
+    // Retrieve active contractors using the original database columns.
     $response = supabaseRequest(
         'GET',
         'contractor',
         [
-            'select' => '*',
+            'select' => 'contractorId,contractorName,contactNumber,email,serviceType,address,contractorStatus',
+            'contractorStatus' => 'eq.Active',
             'order' => 'contractorName.asc'
         ]
     );
@@ -47,6 +42,33 @@ try {
     } elseif (is_array($response)) {
         $contractors = $response;
     }
+
+    // Retrieve contractor service categories.
+    if (empty($errorMessage) && !empty($contractors)) {
+
+        $categoryResponse = supabaseRequest(
+            'GET',
+            'contractor_category',
+            [
+                'select' => 'contractorId,complaint_category(categoryName)'
+            ]
+        );
+
+        if (is_array($categoryResponse) && !isset($categoryResponse['error'])) {
+
+            foreach ($categoryResponse as $categoryLink) {
+
+                $contractorId = $categoryLink['contractorId'] ?? null;
+
+                $categoryName = $categoryLink['complaint_category']['categoryName'] ?? null;
+
+                if ($contractorId !== null && !empty($categoryName)) {
+                    $contractorCategories[$contractorId][] = $categoryName;
+                }
+            }
+        }
+    }
+
 } catch (Throwable $e) {
     $errorMessage = 'Unable to load contractors at the moment.';
 }
@@ -55,41 +77,62 @@ try {
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>Contractors | aparcoCare+</title>
+
     <link rel="stylesheet" href="../../assets/css/style.css?v=6">
 </head>
 
 <body>
 
 <header class="topbar">
+
     <div class="nav-container">
 
-        <a href="../dashboard.php" class="brand">aparcoCare+</a>
+        <a href="../dashboard.php" class="brand">
+            aparcoCare+
+        </a>
 
-        <button class="menu-toggle" id="menuToggle" aria-label="Toggle navigation">
+        <button
+            class="menu-toggle"
+            id="menuToggle"
+            aria-label="Toggle navigation"
+        >
             ☰
         </button>
 
         <nav class="nav-menu" id="navMenu">
+
             <a href="../dashboard.php" class="nav-link">Home</a>
+
             <a href="../profile.php" class="nav-link">Profile</a>
+
             <a href="../../chat/index.php" class="nav-link">Chat</a>
+
             <a href="../../auth/logout.php" class="nav-link">
                 Logout, <?= $username ?>
             </a>
+
         </nav>
 
     </div>
+
 </header>
 
 <main class="contractors-page">
 
     <div class="contractors-heading">
+
         <h1>Our Contractors</h1>
-        <p>View the contractors responsible for maintaining your residential community.</p>
+
+        <p>
+            View the contractors responsible for maintaining your residential community.
+        </p>
+
     </div>
 
     <?php if (!empty($errorMessage)): ?>
@@ -101,7 +144,7 @@ try {
     <?php elseif (empty($contractors)): ?>
 
         <div class="contractors-message">
-            No contractors are currently available.
+            No active contractors are currently available.
         </div>
 
     <?php else: ?>
@@ -111,13 +154,21 @@ try {
             <?php foreach ($contractors as $contractor): ?>
 
                 <?php
-                $contractorName = $contractor['contractorName'] ?? 'Unnamed Contractor';
-                $status = $contractor['status'] ?? 'Not provided';
+                $contractorId = $contractor['contractorId'] ?? '';
+
+                $categories = $contractorCategories[$contractorId] ?? [];
+
+                $status = $contractor['contractorStatus'] ?? 'Not provided';
+
                 $statusClass = strtolower(
                     preg_replace('/[^a-zA-Z0-9]+/', '-', $status)
                 );
 
                 $email = trim((string) ($contractor['email'] ?? ''));
+
+                $contactNumber = trim(
+                    (string) ($contractor['contactNumber'] ?? '')
+                );
                 ?>
 
                 <div class="contractor-card">
@@ -125,11 +176,15 @@ try {
                     <div class="contractor-card-header">
 
                         <div>
-                            <h2><?= escapeHtml($contractorName) ?></h2>
+
+                            <h2>
+                                <?= escapeHtml($contractor['contractorName'] ?? 'Unnamed Contractor') ?>
+                            </h2>
 
                             <p class="contractor-speciality">
-                                <?= escapeHtml($contractor['specialisation'] ?? 'General Contractor') ?>
+                                <?= escapeHtml($contractor['serviceType'] ?? 'Not provided') ?>
                             </p>
+
                         </div>
 
                         <span class="contractor-status <?= escapeHtml($statusClass) ?>">
@@ -139,26 +194,30 @@ try {
                     </div>
 
                     <div class="contractor-detail">
-                        <span class="contractor-detail-label">Contact Person</span>
-                        <span>
-                            <?= escapeHtml($contractor['contactPerson'] ?? 'Not provided') ?>
+
+                        <span class="contractor-detail-label">
+                            Contact Number
                         </span>
-                    </div>
 
-                    <div class="contractor-detail">
-                        <span class="contractor-detail-label">Phone Number</span>
+                        <?php if (!empty($contactNumber)): ?>
 
-                        <?php if (!empty($contractor['phoneNumber'])): ?>
-                            <a href="tel:<?= escapeHtml($contractor['phoneNumber']) ?>">
-                                <?= escapeHtml($contractor['phoneNumber']) ?>
+                            <a href="tel:<?= escapeHtml($contactNumber) ?>">
+                                <?= escapeHtml($contactNumber) ?>
                             </a>
+
                         <?php else: ?>
+
                             <span>Not provided</span>
+
                         <?php endif; ?>
+
                     </div>
 
                     <div class="contractor-detail">
-                        <span class="contractor-detail-label">Email</span>
+
+                        <span class="contractor-detail-label">
+                            Email
+                        </span>
 
                         <?php if (
                             !empty($email) &&
@@ -174,38 +233,41 @@ try {
                             <span>Not provided</span>
 
                         <?php endif; ?>
+
                     </div>
 
-                    <div class="contractor-detail">
-                        <span class="contractor-detail-label">Address</span>
-                        <span>
-                            <?= escapeHtml($contractor['address'] ?? 'Not provided') ?>
-                        </span>
-                    </div>
+                    <?php if (!empty($contractor['address'])): ?>
+
+                        <div class="contractor-detail">
+
+                            <span class="contractor-detail-label">
+                                Address
+                            </span>
+
+                            <span>
+                                <?= escapeHtml($contractor['address']) ?>
+                            </span>
+
+                        </div>
+
+                    <?php endif; ?>
 
                     <div class="contractor-categories">
 
-                        <span class="contractor-detail-label">Service Categories</span>
+                        <span class="contractor-detail-label">
+                            Service Categories
+                        </span>
 
                         <div class="contractor-category-list">
 
-                            <?php
-                            $categories = $contractor['serviceCategories'] ?? [];
-
-                            if (is_string($categories)) {
-                                $decodedCategories = json_decode($categories, true);
-                                $categories = is_array($decodedCategories)
-                                    ? $decodedCategories
-                                    : [$categories];
-                            }
-                            ?>
-
-                            <?php if (!empty($categories) && is_array($categories)): ?>
+                            <?php if (!empty($categories)): ?>
 
                                 <?php foreach ($categories as $category): ?>
+
                                     <span class="contractor-category">
                                         <?= escapeHtml($category) ?>
                                     </span>
+
                                 <?php endforeach; ?>
 
                             <?php else: ?>
@@ -229,19 +291,27 @@ try {
 </main>
 
 <footer class="footer">
-    <p>&copy; <?= date('Y') ?> aparcoCare+. All rights reserved.</p>
+
+    <p>
+        &copy; <?= date('Y') ?> aparcoCare+. All rights reserved.
+    </p>
+
 </footer>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+
     const menuToggle = document.getElementById('menuToggle');
     const navMenu = document.getElementById('navMenu');
 
     if (menuToggle && navMenu) {
+
         menuToggle.addEventListener('click', function () {
             navMenu.classList.toggle('is-open');
         });
+
     }
+
 });
 </script>
 </body>
