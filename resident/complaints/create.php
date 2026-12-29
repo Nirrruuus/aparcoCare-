@@ -1,10 +1,10 @@
-
 <?php
 
 require_once __DIR__ . '/../../includes/auth_check.php';
 requireRole(['resident']);
 
 require_once __DIR__ . '/../../config/supabase.php';
+require_once __DIR__ . '/../../includes/complaint_photo.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -47,6 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         !is_string($submittedToken) ||
         !hash_equals($_SESSION['csrf_token'], $submittedToken)
     ) {
+
         $message = 'Your session has expired. Please refresh the page and try again.';
 
     } else {
@@ -64,15 +65,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         // Validate the form.
         if (!$categoryId || $categoryId < 1) {
+
             $message = 'Please select a valid complaint category.';
 
         } elseif ($title === '' || mb_strlen($title) > 200) {
+
             $message = 'Please enter a complaint title of no more than 200 characters.';
 
         } elseif ($description === '' || mb_strlen($description) > 10000) {
+
             $message = 'Please enter a complaint description of no more than 10,000 characters.';
 
         } elseif (!in_array($urgencyRequested, ['Low', 'Medium', 'High'], true)) {
+
             $message = 'Please select a valid urgency level.';
 
         } else {
@@ -81,18 +86,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $selectedCategory = null;
 
             foreach ($categories as $category) {
+
                 if ((int) $category['categoryId'] === (int) $categoryId) {
+
                     $selectedCategory = $category;
                     break;
+
                 }
+
             }
 
             if (!$selectedCategory) {
+
                 $message = 'The selected category could not be found. Please refresh the page.';
 
             } else {
 
                 $defaultPriority = $selectedCategory['priorityDefault'] ?? '';
+
                 $targetResolution = $selectedCategory['targetResolution'] ?? null;
 
                 // Check the category's configured priority.
@@ -103,12 +114,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         true
                     )
                 ) {
+
                     $message = 'This complaint category does not have a valid default priority. Please contact management.';
 
                 } elseif (
                     !is_numeric($targetResolution) ||
                     (float) $targetResolution <= 0
                 ) {
+
                     $message = 'This complaint category does not have a valid target resolution time. Please contact management.';
 
                 } else {
@@ -127,87 +140,143 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         '+' . $secondsToAdd . ' seconds'
                     );
 
-                    // Step 1: Save the complaint.
-                    $complaintPayload = [
-                        'userId' => (int) $_SESSION['user_id'],
-                        'categoryId' => (int) $categoryId,
-                        'title' => $title,
-                        'description' => $description,
-                        'urgencyRequested' => $urgencyRequested,
-                        'priorityAssigned' => $defaultPriority,
-                        'complaintStatus' => 'Submitted'
-                    ];
 
-                    $complaintResult = supabaseRequest(
-                        'POST',
-                        'complaint',
-                        $complaintPayload,
-                        ''
+                    /*
+                    |--------------------------------------------------------------------------
+                    | Upload Complaint Photo
+                    |--------------------------------------------------------------------------
+                    */
+
+                    $photoResult = complaintPhotoUpload(
+                        $_FILES['complaintPhoto'] ?? null
                     );
 
-                    if (
-                        !$complaintResult['success'] ||
-                        empty($complaintResult['data'][0]['complaintId'])
-                    ) {
-                        $message = 'Unable to submit your complaint. Please check your details and try again.';
+                    if (!$photoResult['success']) {
 
-                        error_log(
-                            'Complaint creation failed. HTTP status: '
-                            . (int) ($complaintResult['status'] ?? 0)
-                        );
+                        $message = $photoResult['message'];
 
                     } else {
 
-                        $complaintId = (int) $complaintResult['data'][0]['complaintId'];
+                        $photoPath = $photoResult['photoPath'];
 
-                        // Step 2: Create the maintenance task linked to the complaint.
-                        $taskPayload = [
-                            'complaintId' => $complaintId,
-                            'taskTitle' => $title,
-                            'taskDescription' => $description,
-                            'taskPriority' => $defaultPriority,
-                            'taskStatus' => 'Scheduled',
-                            'deadline' => $deadline->format('Y-m-d\TH:i:s\Z')
+
+                        // Step 1: Save the complaint.
+                        $complaintPayload = [
+                            'userId' => (int) $_SESSION['user_id'],
+                            'categoryId' => (int) $categoryId,
+                            'title' => $title,
+                            'description' => $description,
+                            'urgencyRequested' => $urgencyRequested,
+                            'priorityAssigned' => $defaultPriority,
+                            'complaintStatus' => 'Submitted'
                         ];
 
-                        $taskResult = supabaseRequest(
+                        // Save the uploaded photo path.
+                        if ($photoPath !== null) {
+
+                            $complaintPayload['photoPath'] = $photoPath;
+
+                        }
+
+                        $complaintResult = supabaseRequest(
                             'POST',
-                            'maintenance_task',
-                            $taskPayload,
+                            'complaint',
+                            $complaintPayload,
                             ''
                         );
 
-                        if ($taskResult['success']) {
+                        if (
+                            !$complaintResult['success'] ||
+                            empty($complaintResult['data'][0]['complaintId'])
+                        ) {
 
-                            // Rotate the CSRF token after successful submission.
-                            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+                            $message = 'Unable to submit your complaint. Please check your details and try again.';
 
-                            header('Location: create.php?success=1');
-                            exit;
+                            $complaintHttpStatus = (int) (
+                                $complaintResult['status'] ?? 0
+                            );
+
+                            // Remove the uploaded photo if the
+                            // database definitively rejects the complaint.
+                            if (
+                                !$complaintResult['success'] &&
+                                $complaintHttpStatus >= 400 &&
+                                $complaintHttpStatus < 500
+                            ) {
+
+                                complaintPhotoDelete($photoPath);
+
+                            }
+
+                            error_log(
+                                'Complaint creation failed. HTTP status: '
+                                . $complaintHttpStatus
+                            );
 
                         } else {
 
-                            // The complaint exists, so do not automatically submit it again.
-                            error_log(
-                                'Maintenance task creation failed for complaint ID '
-                                . $complaintId
-                                . '. HTTP status: '
-                                . (int) ($taskResult['status'] ?? 0)
+                            $complaintId = (int) $complaintResult['data'][0]['complaintId'];
+
+                            // Step 2: Create the maintenance task linked to the complaint.
+                            $taskPayload = [
+                                'complaintId' => $complaintId,
+                                'taskTitle' => $title,
+                                'taskDescription' => $description,
+                                'taskPriority' => $defaultPriority,
+                                'taskStatus' => 'Scheduled',
+                                'deadline' => $deadline->format('Y-m-d\TH:i:s\Z')
+                            ];
+
+                            $taskResult = supabaseRequest(
+                                'POST',
+                                'maintenance_task',
+                                $taskPayload,
+                                ''
                             );
 
-                            $message = 'Your complaint was saved, but its maintenance task could not be created automatically. Please contact management and do not submit the same complaint again.';
+                            if ($taskResult['success']) {
+
+                                // Rotate the CSRF token after successful submission.
+                                $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+
+                                header('Location: create.php?success=1');
+                                exit;
+
+                            } else {
+
+                                // The complaint exists, so do not automatically submit it again.
+                                error_log(
+                                    'Maintenance task creation failed for complaint ID '
+                                    . $complaintId
+                                    . '. HTTP status: '
+                                    . (int) ($taskResult['status'] ?? 0)
+                                );
+
+                                $message = 'Your complaint was saved, but its maintenance task could not be created automatically. Please contact management and do not submit the same complaint again.';
+
+                            }
+
                         }
+
                     }
+
                 }
+
             }
+
         }
+
     }
+
 }
 
 // Display success message after redirect.
 if (isset($_GET['success']) && $_GET['success'] === '1') {
+
     $message = 'Your complaint has been submitted successfully!';
+
     $messageType = 'success';
+
 }
 
 function escapeHtml($value): string
@@ -287,13 +356,15 @@ function escapeHtml($value): string
 
     <!-- Complaint Form Card -->
     <section class="profile-card">
-        
+
         <div class="profile-heading">
+
             <h1>Submit a Complaint</h1>
 
             <p>
                 Report a maintenance issue or problem in your residential community.
             </p>
+
         </div>
 
         <?php if ($message !== ''): ?>
@@ -305,7 +376,11 @@ function escapeHtml($value): string
         <?php endif; ?>
 
 
-        <form method="POST" action="create.php">
+        <form
+            method="POST"
+            action="create.php"
+            enctype="multipart/form-data"
+        >
 
             <input
                 type="hidden"
@@ -386,6 +461,29 @@ function escapeHtml($value): string
                     placeholder="Describe the problem and where it happened..."
                     required
                 ><?= escapeHtml($_POST['description'] ?? '') ?></textarea>
+
+            </div>
+
+
+            <!-- Photo Attachment -->
+            <div class="profile-form-group">
+
+                <label for="complaintPhoto">
+                    Photo Attachment (Optional)
+                </label>
+
+                <input
+                    type="file"
+                    id="complaintPhoto"
+                    name="complaintPhoto"
+                    accept="image/jpeg,image/png,image/webp"
+                >
+
+                <p class="form-hint">
+                    Attach a photo as evidence of the reported issue.
+                    Accepted formats are JPG, PNG and WEBP.
+                    Maximum file size is 2 MB.
+                </p>
 
             </div>
 
@@ -477,6 +575,7 @@ function escapeHtml($value): string
 <script>
 
 const menuToggle = document.getElementById('menuToggle');
+
 const navMenu = document.getElementById('navMenu');
 
 if (menuToggle && navMenu) {
@@ -511,6 +610,43 @@ if (menuToggle && navMenu) {
             navMenu.classList.remove('is-open');
 
             menuToggle.setAttribute('aria-expanded', 'false');
+
+        }
+
+    });
+
+}
+
+
+/*
+|--------------------------------------------------------------------------
+| Validate Photo Attachment Size
+|--------------------------------------------------------------------------
+*/
+
+const complaintPhoto = document.getElementById('complaintPhoto');
+
+if (complaintPhoto) {
+
+    complaintPhoto.addEventListener('change', function () {
+
+        complaintPhoto.setCustomValidity('');
+
+        const file = complaintPhoto.files[0];
+
+        if (!file) {
+            return;
+        }
+
+        const maximumSize = 2 * 1024 * 1024;
+
+        if (file.size > maximumSize) {
+
+            complaintPhoto.setCustomValidity(
+                'The photo must not exceed 2 MB.'
+            );
+
+            complaintPhoto.reportValidity();
 
         }
 
