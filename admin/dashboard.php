@@ -77,7 +77,7 @@ $openComplaints = (
 
     <title>Admin Dashboard | aparcoCare+</title>
 
-    <link rel="stylesheet" href="/assets/css/style.css?v=8">
+    <link rel="stylesheet" href="/assets/css/style.css?v=9">
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
@@ -121,14 +121,28 @@ $openComplaints = (
                 Logout, <?= $username ?>
             </a>
 
+
+            <!-- Operational Alert Notifications -->
             <a
                 href="alerts/index.php"
-                class="nav-link"
+                class="nav-link complaint-notification-link"
+                id="operationalAlertLink"
                 title="Operational Alerts"
                 aria-label="Operational Alerts"
             >
-                &#9888;
+
+                <span class="notification-bell">
+                    &#9888;
+                </span>
+
+                <span
+                    class="notification-badge"
+                    id="operationalAlertBadge"
+                    hidden
+                >0</span>
+
             </a>
+
 
             <a
                 href="news/index.php"
@@ -139,6 +153,7 @@ $openComplaints = (
                 &#128680;
             </a>
 
+
             <!-- New Complaint Notifications -->
             <a
                 href="complaints/index.php"
@@ -147,6 +162,7 @@ $openComplaints = (
                 title="New Complaint Notifications"
                 aria-label="New Complaint Notifications"
             >
+
                 <span class="notification-bell">&#128276;</span>
 
                 <span
@@ -154,6 +170,7 @@ $openComplaints = (
                     id="complaintNotificationBadge"
                     hidden
                 >0</span>
+
             </a>
 
         </nav>
@@ -181,44 +198,91 @@ $openComplaints = (
 </section>
 
 
-<!-- Live Complaint Notification -->
-<div
-    class="complaint-notification-toast"
-    id="complaintNotificationToast"
-    role="status"
-    aria-live="polite"
-    hidden
->
+<!-- Dashboard Notification Stack -->
+<div class="dashboard-notification-stack">
 
-    <div class="complaint-notification-icon">
-        &#128276;
-    </div>
 
-    <div class="complaint-notification-message">
-
-        <strong id="complaintNotificationTitle">
-            New complaint received
-        </strong>
-
-        <p id="complaintNotificationTime"></p>
-
-        <a
-            href="complaints/index.php"
-            id="viewComplaintNotification"
-        >
-            View Complaints
-        </a>
-
-    </div>
-
-    <button
-        type="button"
-        class="complaint-notification-close"
-        id="closeComplaintNotification"
-        aria-label="Close notification"
+    <!-- Operational Alert Notification -->
+    <div
+        class="complaint-notification-toast operational-alert-toast"
+        id="operationalAlertToast"
+        role="status"
+        aria-live="polite"
+        hidden
     >
-        &times;
-    </button>
+
+        <div class="complaint-notification-icon operational-alert-icon">
+
+            &#9888;
+
+        </div>
+
+        <div class="complaint-notification-message">
+
+            <strong id="operationalAlertTitle">
+                Pending operational alerts
+            </strong>
+
+            <p id="operationalAlertDescription">
+                Action is required from management.
+            </p>
+
+            <ul
+                class="operational-alert-summary"
+                id="operationalAlertSummary"
+            ></ul>
+
+            <a href="alerts/index.php?status=Pending">
+
+                View Operational Alerts
+
+            </a>
+
+        </div>
+
+    </div>
+
+
+    <!-- Live Complaint Notification -->
+    <div
+        class="complaint-notification-toast"
+        id="complaintNotificationToast"
+        role="status"
+        aria-live="polite"
+        hidden
+    >
+
+        <div class="complaint-notification-icon">
+            &#128276;
+        </div>
+
+        <div class="complaint-notification-message">
+
+            <strong id="complaintNotificationTitle">
+                New complaint received
+            </strong>
+
+            <p id="complaintNotificationTime"></p>
+
+            <a
+                href="complaints/index.php"
+                id="viewComplaintNotification"
+            >
+                View Complaints
+            </a>
+
+        </div>
+
+        <button
+            type="button"
+            class="complaint-notification-close"
+            id="closeComplaintNotification"
+            aria-label="Close notification"
+        >
+            &times;
+        </button>
+
+    </div>
 
 </div>
 
@@ -510,6 +574,7 @@ document.addEventListener('DOMContentLoaded', function () {
         JSON_HEX_QUOT
     ) ?>;
 
+
     /*
     |--------------------------------------------------------------------------
     | Persistent notification storage
@@ -640,7 +705,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const existingTime = getLastAcknowledgedTime();
 
-        // Prevent an older check from replacing a newer timestamp.
         if (
             existingTime !== null &&
             existingTime >= timestamp
@@ -824,7 +888,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function markNotificationsAsRead() {
 
-        // Only acknowledge complaints included in a successful check.
         if (lastCheckedTime !== null) {
 
             saveLastAcknowledgedTime(lastCheckedTime);
@@ -911,8 +974,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             }
 
-            // Ignore an outdated response if another tab has
-            // already acknowledged the notifications.
+            // Ignore outdated responses from another tab.
             if (getLastAcknowledgedTime() !== since) {
 
                 return;
@@ -949,7 +1011,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
             });
 
-            // Update the badge without counting duplicates.
             updateNotificationBadge(
                 unreadComplaints.size
             );
@@ -960,8 +1021,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
             }
 
-            // Advance the timestamp only when nothing is unread.
-            // Otherwise, preserve unread complaints until viewed.
             if (unreadComplaints.size === 0) {
 
                 saveLastAcknowledgedTime(
@@ -976,8 +1035,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
         } catch (error) {
 
-            // Do not change the saved timestamp when a request fails.
-            // The next successful check can retrieve missed complaints.
             console.error(
 
                 'Complaint notification error:',
@@ -1003,7 +1060,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
     closeButton.addEventListener('click', function () {
 
-        // Close the popup without marking notifications as read.
         hideNotification();
 
     });
@@ -1043,7 +1099,6 @@ document.addEventListener('DOMContentLoaded', function () {
     );
 
 
-    // Synchronise notifications between browser tabs.
     window.addEventListener('storage', function (event) {
 
         if (event.key === storageKey) {
@@ -1059,6 +1114,300 @@ document.addEventListener('DOMContentLoaded', function () {
     checkNewComplaints();
 
     setInterval(checkNewComplaints, 10000);
+
+});
+</script>
+
+
+<!-- Operational Alert Notification -->
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const alertNotificationUrl =
+        'operational_alert_notifications.php';
+
+    const alertBadge = document.getElementById(
+        'operationalAlertBadge'
+    );
+
+    const alertToast = document.getElementById(
+        'operationalAlertToast'
+    );
+
+    const alertTitle = document.getElementById(
+        'operationalAlertTitle'
+    );
+
+    const alertSummary = document.getElementById(
+        'operationalAlertSummary'
+    );
+
+    const alertLink = document.getElementById(
+        'operationalAlertLink'
+    );
+
+    if (
+        !alertBadge ||
+        !alertToast ||
+        !alertTitle ||
+        !alertSummary ||
+        !alertLink
+    ) {
+        return;
+    }
+
+    let requestInProgress = false;
+
+    let previousResult = null;
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Update operational alert notification
+    |--------------------------------------------------------------------------
+    */
+
+    function updateOperationalAlerts(result) {
+
+        const totalPending = result.totalPending;
+
+        const counts = result.counts;
+
+        // Avoid updating the popup when nothing has changed.
+        const currentResult = JSON.stringify({
+
+            totalPending: totalPending,
+            counts: counts
+
+        });
+
+        if (previousResult === currentResult) {
+            return;
+        }
+
+        previousResult = currentResult;
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | Update notification badge
+        |--------------------------------------------------------------------------
+        */
+
+        alertBadge.textContent = totalPending > 99
+            ? '99+'
+            : String(totalPending);
+
+        alertBadge.hidden = totalPending === 0;
+
+        alertLink.setAttribute(
+
+            'aria-label',
+
+            'Operational Alerts: ' +
+            totalPending +
+            ' pending'
+
+        );
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | Hide notification when no pending alerts remain
+        |--------------------------------------------------------------------------
+        */
+
+        if (totalPending === 0) {
+
+            alertToast.classList.remove(
+                'notification-show'
+            );
+
+            alertToast.hidden = true;
+
+            alertSummary.replaceChildren();
+
+            return;
+
+        }
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | Display pending alerts
+        |--------------------------------------------------------------------------
+        */
+
+        alertTitle.textContent =
+
+            totalPending +
+            ' pending operational alert' +
+            (totalPending === 1 ? '' : 's');
+
+        alertSummary.replaceChildren();
+
+        const alertTypes = [
+
+            'Overdue Maintenance',
+            'Unresolved Complaint',
+            'Upcoming Maintenance'
+
+        ];
+
+        alertTypes.forEach(function (alertType) {
+
+            const count = Number(
+                counts[alertType] ?? 0
+            );
+
+            if (count > 0) {
+
+                const listItem = document.createElement(
+                    'li'
+                );
+
+                listItem.textContent =
+
+                    alertType +
+                    ' (' + count + ')';
+
+                alertSummary.appendChild(listItem);
+
+            }
+
+        });
+
+        alertToast.hidden = false;
+
+        requestAnimationFrame(function () {
+
+            if (!alertToast.hidden) {
+
+                alertToast.classList.add(
+                    'notification-show'
+                );
+
+            }
+
+        });
+
+        // No automatic timeout or close button.
+        // The notification remains until alerts are handled.
+
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Check pending operational alerts
+    |--------------------------------------------------------------------------
+    */
+
+    async function checkOperationalAlerts() {
+
+        if (requestInProgress) {
+            return;
+        }
+
+        requestInProgress = true;
+
+        try {
+
+            const response = await fetch(
+
+                alertNotificationUrl,
+
+                {
+
+                    method: 'GET',
+
+                    cache: 'no-store',
+
+                    credentials: 'same-origin',
+
+                    headers: {
+
+                        'Accept': 'application/json'
+
+                    }
+
+                }
+
+            );
+
+            if (!response.ok) {
+
+                throw new Error(
+                    'Unable to check operational alerts.'
+                );
+
+            }
+
+            const result = await response.json();
+
+            if (
+                !result.success ||
+                !Number.isInteger(result.totalPending) ||
+                result.totalPending < 0 ||
+                !result.counts ||
+                typeof result.counts !== 'object'
+            ) {
+
+                throw new Error(
+                    'Invalid operational alert response.'
+                );
+
+            }
+
+            updateOperationalAlerts(result);
+
+        } catch (error) {
+
+            // Preserve existing warnings if the connection
+            // fails instead of hiding unresolved alerts.
+            console.error(
+
+                'Operational alert notification error:',
+
+                error
+
+            );
+
+        } finally {
+
+            requestInProgress = false;
+
+        }
+
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Refresh alerts when returning to the dashboard
+    |--------------------------------------------------------------------------
+    */
+
+    document.addEventListener(
+        'visibilitychange',
+        function () {
+
+            if (!document.hidden) {
+
+                checkOperationalAlerts();
+
+            }
+
+        }
+    );
+
+
+    // Check immediately when the dashboard loads.
+    checkOperationalAlerts();
+
+
+    // Refresh operational alerts every 10 seconds.
+    setInterval(checkOperationalAlerts, 10000);
 
 });
 </script>

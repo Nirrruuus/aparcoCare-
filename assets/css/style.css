@@ -7618,135 +7618,105 @@ body:has(.community-chat-panel) .site-footer {
 .news-notification-badge[hidden] {
     display: none !important;
 }
-
 /* ========================================
-   ADMIN COMPLAINT SEARCH AND TEXT MINING
+   DASHBOARD NOTIFICATION STACK
 ======================================== */
 
-.admin-complaint-search {
-    background: #ffffff;
-    border: 1px solid #dfe5dc;
-    border-radius: 12px;
-    padding: 20px;
-    margin-bottom: 24px;
-}
-
-.admin-complaint-search h3 {
-    color: #354b38;
-    margin-bottom: 18px;
-}
-
-.admin-complaint-keyword {
-    margin-bottom: 18px;
-}
-
-.admin-complaint-keyword label,
-.admin-complaint-filter-group label {
-    display: block;
-    margin-bottom: 7px;
-    font-size: 14px;
-    font-weight: 600;
-    color: #354b38;
-}
-
-.admin-complaint-keyword input,
-.admin-complaint-filter-group select {
-    width: 100%;
-    min-height: 43px;
-    padding: 10px 12px;
-    border: 1px solid #d7ded4;
-    border-radius: 8px;
-    background: #ffffff;
-    color: #333333;
-    font: inherit;
-    box-sizing: border-box;
-}
-
-.admin-complaint-keyword input:focus,
-.admin-complaint-filter-group select:focus {
-    outline: 2px solid #829681;
-    outline-offset: 1px;
-}
-
-.admin-complaint-filter-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 15px;
-}
-
-.admin-complaint-filter-actions {
+.dashboard-notification-stack {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 1200;
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: 12px;
-    margin-top: 20px;
+    width: 400px;
+    max-width: calc(100% - 40px);
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+    pointer-events: none;
 }
 
-.admin-complaint-search-button,
-.admin-complaint-reset-button {
+.dashboard-notification-stack > .complaint-notification-toast {
+    position: static;
+    inset: auto;
+    margin: 0;
+    width: 100%;
+    max-width: none;
+    box-sizing: border-box;
+    pointer-events: auto;
+    flex-shrink: 0;
+}
+
+.dashboard-notification-stack > .complaint-notification-toast[hidden] {
+    display: none !important;
+}
+
+
+/* ========================================
+   OPERATIONAL ALERT NOTIFICATION
+======================================== */
+
+.operational-alert-toast {
+    background: #fff9ed;
+    border-left: 5px solid #d99a25;
+}
+
+.operational-alert-icon {
+    color: #b7791f;
+}
+
+.operational-alert-toast .complaint-notification-message {
+    flex: 1;
+    min-width: 0;
+}
+
+.operational-alert-toast .complaint-notification-message strong {
+    color: #80551b;
+}
+
+.operational-alert-summary {
+    margin: 8px 0 12px;
+    padding-left: 18px;
+    font-size: 13px;
+    line-height: 1.7;
+    color: #80551b;
+}
+
+.operational-alert-summary:empty {
+    display: none;
+}
+
+.operational-alert-toast .complaint-notification-message a {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-height: 42px;
-    padding: 10px 20px;
-    border-radius: 8px;
-    font: inherit;
-    font-weight: 600;
-    text-decoration: none;
-    cursor: pointer;
-    box-sizing: border-box;
-}
-
-.admin-complaint-search-button {
-    background: #718b6d;
+    padding: 8px 14px;
+    background: #354B38;
     color: #ffffff;
-    border: 1px solid #718b6d;
-}
-
-.admin-complaint-search-button:hover {
-    background: #536b57;
-}
-
-.admin-complaint-reset-button {
-    background: #f0f3ef;
-    color: #354b38;
-    border: 1px solid #d7ded4;
-}
-
-.admin-complaint-reset-button:hover {
-    background: #e1e8df;
-}
-
-.admin-complaint-search-result {
-    margin-top: 18px;
-    padding: 14px 16px;
-    background: #eef3eb;
-    border-left: 4px solid #829681;
     border-radius: 6px;
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
 }
 
-.admin-complaint-search-result p {
-    margin: 5px 0;
-    font-size: 14px;
-    color: #354b38;
+.operational-alert-toast .complaint-notification-message a:hover {
+    background: #263b29;
+    color: #ffffff;
 }
 
-@media (max-width: 900px) {
-    .admin-complaint-filter-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
 
-@media (max-width: 600px) {
-    .admin-complaint-filter-grid {
-        grid-template-columns: 1fr;
+/* Mobile responsiveness */
+
+@media (max-width: 760px) {
+
+    .dashboard-notification-stack {
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        width: auto;
+        max-width: none;
+        max-height: calc(100vh - 24px);
     }
 
-    .admin-complaint-filter-actions {
-        flex-direction: column;
-    }
-
-    .admin-complaint-search-button,
-    .admin-complaint-reset-button {
-        width: 100%;
-    }
 }
