@@ -294,7 +294,101 @@ $miningResult = complaintMiningSearch(
     $searchKeyword
 );
 
-// Apply additional complaint filters.
+/*
+|--------------------------------------------------------------------------
+| Integrate Semantic Search Results
+|--------------------------------------------------------------------------
+*/
+
+$semanticRequested = (
+    $searchKeyword !== '' &&
+    ($_GET['semanticSearch'] ?? '') === '1'
+);
+
+$semanticCategoryIds = [];
+$semanticCategoryNames = [];
+
+if ($semanticRequested) {
+
+    $rawSemanticIds = is_string($_GET['semanticCategoryIds'] ?? null)
+        ? $_GET['semanticCategoryIds']
+        : '';
+
+    $requestedIds = array_slice(
+        array_unique(
+            explode(',', $rawSemanticIds)
+        ),
+        0,
+        3
+    );
+
+    // Validate semantic category IDs against existing categories.
+    foreach ($categories as $category) {
+
+        $categoryId = (string) ($category['categoryId'] ?? '');
+
+        if (
+            $categoryId !== '' &&
+            in_array($categoryId, $requestedIds, true)
+        ) {
+
+            $semanticCategoryIds[] = $categoryId;
+
+            $semanticCategoryNames[] =
+                $category['categoryName'] ?? '';
+
+        }
+
+    }
+
+    // Identify complaints already matched by existing text mining.
+    $existingMatchedIds = [];
+
+    foreach ($miningResult['complaints'] as $complaint) {
+
+        $complaintId = (string) ($complaint['complaintId'] ?? '');
+
+        $existingMatchedIds[$complaintId] = true;
+
+    }
+
+    // Combine text-mining and semantic search results.
+    $combinedComplaints = [];
+
+    foreach ($complaints as $complaint) {
+
+        $complaintId = (string) ($complaint['complaintId'] ?? '');
+
+        $categoryId = (string) ($complaint['categoryId'] ?? '');
+
+        $existingMatch = isset(
+            $existingMatchedIds[$complaintId]
+        );
+
+        $semanticMatch = in_array(
+            $categoryId,
+            $semanticCategoryIds,
+            true
+        );
+
+        if ($existingMatch || $semanticMatch) {
+
+            $combinedComplaints[] = $complaint;
+
+        }
+
+    }
+
+    $miningResult['complaints'] = $combinedComplaints;
+
+}
+
+/*
+|--------------------------------------------------------------------------
+| Apply Additional Complaint Filters
+|--------------------------------------------------------------------------
+*/
+
 $filteredComplaints = array_values(
     array_filter(
         $miningResult['complaints'],
@@ -526,7 +620,27 @@ $navUsername = escapeHtml($_SESSION['username'] ?? 'Admin');
 
                 <h3>Search &amp; Filter Complaints</h3>
 
-                <form method="GET" action="index.php">
+                <form
+                    method="GET"
+                    action="index.php"
+                    id="complaintSearchForm"
+                >
+
+                    <!-- Semantic Search Hidden Fields -->
+                    <input
+                        type="hidden"
+                        name="semanticSearch"
+                        id="semanticSearch"
+                        value=""
+                    >
+
+                    <input
+                        type="hidden"
+                        name="semanticCategoryIds"
+                        id="semanticCategoryIds"
+                        value=""
+                    >
+
 
                     <!-- Keyword Search -->
                     <div class="admin-complaint-keyword">
@@ -539,7 +653,7 @@ $navUsername = escapeHtml($_SESSION['username'] ?? 'Admin');
                             type="search"
                             id="keyword"
                             name="keyword"
-                            placeholder="Search keywords such as water, pipe, lampu..."
+                            placeholder="Search keywords or describe a maintenance issue..."
                             value="<?= escapeHtml($searchKeyword) ?>"
                             maxlength="150"
                         >
@@ -687,6 +801,15 @@ $navUsername = escapeHtml($_SESSION['username'] ?? 'Admin');
                             Search &amp; Filter
                         </button>
 
+                        <button
+                            type="button"
+                            id="semanticSearchButton"
+                            class="admin-complaint-search-button"
+                            disabled
+                        >
+                            Semantic Search
+                        </button>
+
                         <a
                             href="index.php"
                             class="admin-complaint-reset-button"
@@ -695,6 +818,15 @@ $navUsername = escapeHtml($_SESSION['username'] ?? 'Admin');
                         </a>
 
                     </div>
+
+
+                    <!-- Semantic Search Progress -->
+                    <p
+                        id="semanticSearchProgress"
+                        role="status"
+                        aria-live="polite"
+                        hidden
+                    ></p>
 
                 </form>
 
@@ -740,12 +872,48 @@ $navUsername = escapeHtml($_SESSION['username'] ?? 'Admin');
 
                             <p>
                                 Search method:
+
                                 <strong>
+
                                     <?= escapeHtml(
                                         $miningMethod ?: 'Direct text matching'
                                     ) ?>
+
+                                    <?php if ($semanticRequested): ?>
+
+                                        + Semantic Similarity
+
+                                    <?php endif; ?>
+
                                 </strong>
                             </p>
+
+
+                            <!-- Semantic Search Results -->
+                            <?php if ($semanticRequested): ?>
+
+                                <?php if (!empty($semanticCategoryNames)): ?>
+
+                                    <p>
+                                        Semantic category matches:
+
+                                        <strong>
+                                            <?= escapeHtml(
+                                                implode(', ', $semanticCategoryNames)
+                                            ) ?>
+                                        </strong>
+                                    </p>
+
+                                <?php else: ?>
+
+                                    <p>
+                                        No sufficiently relevant semantic
+                                        categories found.
+                                    </p>
+
+                                <?php endif; ?>
+
+                            <?php endif; ?>
 
                         <?php endif; ?>
 
@@ -1182,6 +1350,319 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (window.innerWidth > 760) {
             closeMenu();
+        }
+
+    });
+
+});
+
+</script>
+
+
+<!-- Semantic Search Integration -->
+<script>
+
+document.addEventListener('DOMContentLoaded', function () {
+
+    const searchForm = document.getElementById(
+        'complaintSearchForm'
+    );
+
+    const keywordInput = document.getElementById(
+        'keyword'
+    );
+
+    const categorySelect = document.getElementById(
+        'category'
+    );
+
+    const semanticButton = document.getElementById(
+        'semanticSearchButton'
+    );
+
+    const progressMessage = document.getElementById(
+        'semanticSearchProgress'
+    );
+
+    const semanticSearchInput = document.getElementById(
+        'semanticSearch'
+    );
+
+    const semanticIdsInput = document.getElementById(
+        'semanticCategoryIds'
+    );
+
+    if (
+        !searchForm ||
+        !keywordInput ||
+        !categorySelect ||
+        !semanticButton ||
+        !progressMessage ||
+        !semanticSearchInput ||
+        !semanticIdsInput
+    ) {
+        return;
+    }
+
+    let semanticSubmitting = false;
+
+    /*
+    |--------------------------------------------------------------------------
+    | Keep Conventional Search Working
+    |--------------------------------------------------------------------------
+    */
+
+    searchForm.addEventListener('submit', function () {
+
+        if (!semanticSubmitting) {
+
+            semanticSearchInput.value = '';
+
+            semanticIdsInput.value = '';
+
+        }
+
+    });
+
+    // Check whether the browser supports Web Workers.
+    if (typeof Worker === 'undefined') {
+        return;
+    }
+
+    semanticButton.disabled = false;
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Start Semantic Search
+    |--------------------------------------------------------------------------
+    */
+
+    semanticButton.addEventListener('click', function () {
+
+        const keyword = keywordInput.value.trim();
+
+        progressMessage.hidden = false;
+
+        if (keyword === '') {
+
+            progressMessage.textContent =
+                'Please enter a search keyword.';
+
+            keywordInput.focus();
+
+            return;
+        }
+
+        if (!searchForm.reportValidity()) {
+            return;
+        }
+
+        semanticSearchInput.value = '';
+
+        semanticIdsInput.value = '';
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | Retrieve Existing Complaint Categories
+        |--------------------------------------------------------------------------
+        */
+
+        const categories = Array.from(
+            categorySelect.options
+        )
+        .filter(function (option) {
+
+            return option.value !== '';
+
+        })
+        .map(function (option) {
+
+            return {
+                id: option.value,
+                name: option.textContent.trim()
+            };
+
+        });
+
+        if (categories.length === 0) {
+
+            progressMessage.textContent =
+                'No complaint categories available.';
+
+            return;
+        }
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | Display Search Progress
+        |--------------------------------------------------------------------------
+        */
+
+        semanticButton.disabled = true;
+
+        semanticButton.textContent = 'Analysing...';
+
+        progressMessage.textContent =
+            'Preparing semantic search...';
+
+        let worker;
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | Handle Semantic Search Failure
+        |--------------------------------------------------------------------------
+        */
+
+        function handleError() {
+
+            progressMessage.textContent =
+                'Semantic search is unavailable. ' +
+                'You can still use Search & Filter.';
+
+            semanticButton.disabled = false;
+
+            semanticButton.textContent = 'Semantic Search';
+
+            if (worker) {
+
+                worker.terminate();
+
+            }
+
+        }
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | Initialise Semantic Search Worker
+        |--------------------------------------------------------------------------
+        */
+
+        try {
+
+            worker = new Worker(
+                '/assets/js/complaint_semantic_worker.js',
+                {
+                    type: 'module'
+                }
+            );
+
+            worker.addEventListener('message', function (event) {
+
+                const response = event.data;
+
+
+                // Display model loading and analysis progress.
+                if (response.type === 'progress') {
+
+                    progressMessage.textContent =
+                        response.message;
+
+                    return;
+
+                }
+
+
+                // Process successfully matched categories.
+                if (response.type === 'result') {
+
+                    worker.terminate();
+
+                    // Prevent using results from an outdated keyword.
+                    if (keywordInput.value.trim() !== keyword) {
+
+                        semanticButton.disabled = false;
+
+                        semanticButton.textContent =
+                            'Semantic Search';
+
+                        progressMessage.textContent =
+                            'The keyword has changed. Please search again.';
+
+                        return;
+
+                    }
+
+                    const results = Array.isArray(response.data)
+                        ? response.data
+                        : [];
+
+                    const categoryIds = results.map(
+                        function (category) {
+
+                            return category.categoryId;
+
+                        }
+                    );
+
+                    semanticSearchInput.value = '1';
+
+                    semanticIdsInput.value =
+                        categoryIds.join(',');
+
+                    semanticSubmitting = true;
+
+                    progressMessage.textContent =
+                        'Semantic analysis completed. Loading results...';
+
+                    searchForm.requestSubmit();
+
+                    semanticSubmitting = false;
+
+                    semanticButton.disabled = false;
+
+                    semanticButton.textContent =
+                        'Semantic Search';
+
+                    return;
+
+                }
+
+
+                // Handle model or semantic analysis errors.
+                if (response.type === 'error') {
+
+                    console.error(
+                        'Semantic search error:',
+                        response.message
+                    );
+
+                    handleError();
+
+                }
+
+            });
+
+
+            worker.addEventListener('error', function (error) {
+
+                console.error(
+                    'Semantic worker error:',
+                    error
+                );
+
+                handleError();
+
+            });
+
+
+            // Send the search input and existing categories
+            // to the semantic search worker.
+            worker.postMessage({
+                keyword: keyword,
+                categories: categories
+            });
+
+        } catch (error) {
+
+            console.error(error);
+
+            handleError();
+
         }
 
     });
