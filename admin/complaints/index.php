@@ -1,10 +1,10 @@
-
 <?php
 
 require_once __DIR__ . '/../../includes/auth_check.php';
 requireRole(['admin']);
 
 require_once __DIR__ . '/../../config/supabase.php';
+require_once __DIR__ . '/../../includes/complaint_mining.php';
 
 /**
  * Escape output before displaying it in HTML.
@@ -263,6 +263,84 @@ foreach ($complaints as $complaint) {
 
 /*
 |--------------------------------------------------------------------------
+| Complaint Text Mining and Filters
+|--------------------------------------------------------------------------
+*/
+
+$searchKeyword = is_string($_GET['keyword'] ?? null)
+    ? trim($_GET['keyword'])
+    : '';
+
+$filterCategory = is_string($_GET['category'] ?? null)
+    ? $_GET['category']
+    : '';
+
+$filterUrgency = is_string($_GET['urgency'] ?? null)
+    ? $_GET['urgency']
+    : '';
+
+$filterPriority = is_string($_GET['priority'] ?? null)
+    ? $_GET['priority']
+    : '';
+
+$filterStatus = is_string($_GET['status'] ?? null)
+    ? $_GET['status']
+    : '';
+
+// Perform keyword matching and TF-IDF analysis.
+$miningResult = complaintMiningSearch(
+    $complaints,
+    $categories,
+    $searchKeyword
+);
+
+// Apply additional complaint filters.
+$filteredComplaints = array_values(
+    array_filter(
+        $miningResult['complaints'],
+        function ($complaint) use (
+            $filterCategory,
+            $filterUrgency,
+            $filterPriority,
+            $filterStatus
+        ) {
+
+            $matchesCategory = (
+                $filterCategory === '' ||
+                (string) ($complaint['categoryId'] ?? '') === $filterCategory
+            );
+
+            $matchesUrgency = (
+                $filterUrgency === '' ||
+                ($complaint['urgencyRequested'] ?? '') === $filterUrgency
+            );
+
+            $matchesPriority = (
+                $filterPriority === '' ||
+                ($complaint['priorityAssigned'] ?? '') === $filterPriority
+            );
+
+            $matchesStatus = (
+                $filterStatus === '' ||
+                ($complaint['complaintStatus'] ?? '') === $filterStatus
+            );
+
+            return
+                $matchesCategory &&
+                $matchesUrgency &&
+                $matchesPriority &&
+                $matchesStatus;
+
+        }
+    )
+);
+
+$filteredCount = count($filteredComplaints);
+$matchedCategories = $miningResult['matchedCategories'];
+$miningMethod = $miningResult['method'];
+
+/*
+|--------------------------------------------------------------------------
 | Navigation username
 |--------------------------------------------------------------------------
 */
@@ -284,7 +362,7 @@ $navUsername = escapeHtml($_SESSION['username'] ?? 'Admin');
 
     <title>Complaint Management | aparcoCare+</title>
 
-    <link rel="stylesheet" href="/assets/css/style.css?v=6">
+    <link rel="stylesheet" href="/assets/css/style.css?v=7">
 </head>
 
 <body>
@@ -443,6 +521,250 @@ $navUsername = escapeHtml($_SESSION['username'] ?? 'Admin');
             </div>
 
 
+            <!-- Complaint Text Mining Search -->
+            <div class="admin-complaint-search">
+
+                <h3>Search &amp; Filter Complaints</h3>
+
+                <form method="GET" action="index.php">
+
+                    <!-- Keyword Search -->
+                    <div class="admin-complaint-keyword">
+
+                        <label for="keyword">
+                            Search by Keyword
+                        </label>
+
+                        <input
+                            type="search"
+                            id="keyword"
+                            name="keyword"
+                            placeholder="Search keywords such as water, pipe, lampu..."
+                            value="<?= escapeHtml($searchKeyword) ?>"
+                            maxlength="150"
+                        >
+
+                    </div>
+
+
+                    <div class="admin-complaint-filter-grid">
+
+                        <!-- Category Filter -->
+                        <div class="admin-complaint-filter-group">
+
+                            <label for="category">
+                                Category
+                            </label>
+
+                            <select name="category" id="category">
+
+                                <option value="">
+                                    All Categories
+                                </option>
+
+                                <?php foreach ($categories as $category): ?>
+
+                                    <option
+                                        value="<?= escapeHtml($category['categoryId']) ?>"
+                                        <?= $filterCategory === (string) $category['categoryId']
+                                            ? 'selected'
+                                            : '' ?>
+                                    >
+                                        <?= escapeHtml($category['categoryName']) ?>
+                                    </option>
+
+                                <?php endforeach; ?>
+
+                            </select>
+
+                        </div>
+
+
+                        <!-- Requested Urgency Filter -->
+                        <div class="admin-complaint-filter-group">
+
+                            <label for="urgency">
+                                Requested Urgency
+                            </label>
+
+                            <select name="urgency" id="urgency">
+
+                                <option value="">
+                                    All Urgency
+                                </option>
+
+                                <?php foreach (['High', 'Medium', 'Low'] as $option): ?>
+
+                                    <option
+                                        value="<?= escapeHtml($option) ?>"
+                                        <?= $filterUrgency === $option
+                                            ? 'selected'
+                                            : '' ?>
+                                    >
+                                        <?= escapeHtml($option) ?>
+                                    </option>
+
+                                <?php endforeach; ?>
+
+                            </select>
+
+                        </div>
+
+
+                        <!-- Assigned Priority Filter -->
+                        <div class="admin-complaint-filter-group">
+
+                            <label for="priority">
+                                Assigned Priority
+                            </label>
+
+                            <select name="priority" id="priority">
+
+                                <option value="">
+                                    All Priorities
+                                </option>
+
+                                <?php foreach (['High', 'Medium', 'Low'] as $option): ?>
+
+                                    <option
+                                        value="<?= escapeHtml($option) ?>"
+                                        <?= $filterPriority === $option
+                                            ? 'selected'
+                                            : '' ?>
+                                    >
+                                        <?= escapeHtml($option) ?>
+                                    </option>
+
+                                <?php endforeach; ?>
+
+                            </select>
+
+                        </div>
+
+
+                        <!-- Status Filter -->
+                        <div class="admin-complaint-filter-group">
+
+                            <label for="status">
+                                Status
+                            </label>
+
+                            <select name="status" id="status">
+
+                                <option value="">
+                                    All Statuses
+                                </option>
+
+                                <?php foreach (
+                                    ['Submitted', 'Progressing', 'Fixed'] as $option
+                                ): ?>
+
+                                    <option
+                                        value="<?= escapeHtml($option) ?>"
+                                        <?= $filterStatus === $option
+                                            ? 'selected'
+                                            : '' ?>
+                                    >
+                                        <?= escapeHtml($option) ?>
+                                    </option>
+
+                                <?php endforeach; ?>
+
+                            </select>
+
+                        </div>
+
+                    </div>
+
+
+                    <!-- Search Actions -->
+                    <div class="admin-complaint-filter-actions">
+
+                        <button
+                            type="submit"
+                            class="admin-complaint-search-button"
+                        >
+                            Search &amp; Filter
+                        </button>
+
+                        <a
+                            href="index.php"
+                            class="admin-complaint-reset-button"
+                        >
+                            Reset Filters
+                        </a>
+
+                    </div>
+
+                </form>
+
+
+                <!-- Search Results Summary -->
+                <?php if (
+                    !$loadError &&
+                    (
+                        $searchKeyword !== '' ||
+                        $filterCategory !== '' ||
+                        $filterUrgency !== '' ||
+                        $filterPriority !== '' ||
+                        $filterStatus !== ''
+                    )
+                ): ?>
+
+                    <div
+                        class="admin-complaint-search-result"
+                        role="status"
+                    >
+
+                        <?php if ($searchKeyword !== ''): ?>
+
+                            <p>
+                                Search keyword:
+                                <strong>
+                                    <?= escapeHtml($searchKeyword) ?>
+                                </strong>
+                            </p>
+
+                            <?php if (!empty($matchedCategories)): ?>
+
+                                <p>
+                                    Related categories:
+                                    <strong>
+                                        <?= escapeHtml(
+                                            implode(', ', $matchedCategories)
+                                        ) ?>
+                                    </strong>
+                                </p>
+
+                            <?php endif; ?>
+
+                            <p>
+                                Search method:
+                                <strong>
+                                    <?= escapeHtml(
+                                        $miningMethod ?: 'Direct text matching'
+                                    ) ?>
+                                </strong>
+                            </p>
+
+                        <?php endif; ?>
+
+                        <p>
+                            Showing
+                            <strong><?= $filteredCount ?></strong>
+                            of
+                            <strong><?= $totalComplaints ?></strong>
+                            complaints.
+                        </p>
+
+                    </div>
+
+                <?php endif; ?>
+
+            </div>
+
+
+            <!-- Complaint Records Table -->
             <div class="complaint-table-wrap">
 
                 <table class="complaint-table">
@@ -480,9 +802,30 @@ $navUsername = escapeHtml($_SESSION['username'] ?? 'Admin');
                             </td>
                         </tr>
 
+                    <?php elseif (empty($filteredComplaints)): ?>
+
+                        <tr>
+                            <td colspan="9">
+
+                                <div class="empty-state">
+
+                                    <strong>
+                                        No matching complaints found
+                                    </strong>
+
+                                    <p>
+                                        Try another keyword or change
+                                        the selected filters.
+                                    </p>
+
+                                </div>
+
+                            </td>
+                        </tr>
+
                     <?php else: ?>
 
-                        <?php foreach ($complaints as $complaint): ?>
+                        <?php foreach ($filteredComplaints as $complaint): ?>
 
                             <?php
 
@@ -585,7 +928,9 @@ $navUsername = escapeHtml($_SESSION['username'] ?? 'Admin');
                                 <!-- Requested Urgency -->
                                 <td>
 
-                                    <span class="priority-label <?= escapeHtml(priorityClass($urgency)) ?>">
+                                    <span class="priority-label <?= escapeHtml(
+                                        priorityClass($urgency)
+                                    ) ?>">
                                         <?= escapeHtml($urgency ?: '—') ?>
                                     </span>
 
@@ -603,7 +948,9 @@ $navUsername = escapeHtml($_SESSION['username'] ?? 'Admin');
                                 <!-- Assigned Priority -->
                                 <td>
 
-                                    <span class="priority-label <?= escapeHtml(priorityClass($priority)) ?>">
+                                    <span class="priority-label <?= escapeHtml(
+                                        priorityClass($priority)
+                                    ) ?>">
                                         <?= escapeHtml($priority ?: '—') ?>
                                     </span>
 
@@ -613,7 +960,9 @@ $navUsername = escapeHtml($_SESSION['username'] ?? 'Admin');
                                 <!-- Status -->
                                 <td>
 
-                                    <span class="status-label <?= escapeHtml(statusClass($status)) ?>">
+                                    <span class="status-label <?= escapeHtml(
+                                        statusClass($status)
+                                    ) ?>">
                                         <?= escapeHtml($status ?: '—') ?>
                                     </span>
 
@@ -655,10 +1004,12 @@ $navUsername = escapeHtml($_SESSION['username'] ?? 'Admin');
         </section>
 
 
-       <div class="complaint-dashboard-back">
+        <div class="complaint-dashboard-back">
+
             <a href="../complaints_maintenance.php" class="btn-back">
-             Back
+                Back
             </a>
+
         </div>
 
     </section>
@@ -836,8 +1187,6 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
 });
-
 </script>
-
 </body>
 </html>
