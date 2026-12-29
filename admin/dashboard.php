@@ -11,9 +11,12 @@ $username = htmlspecialchars(
     'UTF-8'
 );
 
-// Initial notification baseline.
-// Only complaints submitted after this time will trigger notifications.
-$notificationBaseline = gmdate('Y-m-d\TH:i:s.u\Z');
+// Identify the current admin for notification storage.
+$notificationAdminId = (string) (
+    $_SESSION['user_id'] ??
+    $_SESSION['username'] ??
+    'admin'
+);
 
 // Get total user accounts
 $usersResult = supabaseRequest(
@@ -145,6 +148,7 @@ $openComplaints = (
                 aria-label="New Complaint Notifications"
             >
                 <span class="notification-bell">&#128276;</span>
+
                 <span
                     class="notification-badge"
                     id="complaintNotificationBadge"
@@ -198,7 +202,10 @@ $openComplaints = (
 
         <p id="complaintNotificationTime"></p>
 
-        <a href="complaints/index.php">
+        <a
+            href="complaints/index.php"
+            id="viewComplaintNotification"
+        >
             View Complaints
         </a>
 
@@ -226,7 +233,9 @@ $openComplaints = (
             <h2>System Statistics</h2>
 
             <div class="statistics-chart-container">
+
                 <canvas id="systemStatisticsChart"></canvas>
+
             </div>
 
         </section>
@@ -249,7 +258,9 @@ $openComplaints = (
                 </div>
 
                 <a href="users/index.php" class="action-button">
+
                     Manage Users and Units
+
                 </a>
 
             </article>
@@ -270,7 +281,9 @@ $openComplaints = (
                 </div>
 
                 <a href="complaints_maintenance.php" class="action-button">
+
                     View Complaints and Maintenance
+
                 </a>
 
             </article>
@@ -290,7 +303,9 @@ $openComplaints = (
                 </div>
 
                 <a href="contractors/index.php" class="action-button">
+
                     Manage Contractors
+
                 </a>
 
             </article>
@@ -311,7 +326,9 @@ $openComplaints = (
                 </div>
 
                 <a href="assets/index.php" class="action-button">
+
                     Manage Asset Inventory
+
                 </a>
 
             </article>
@@ -325,7 +342,9 @@ $openComplaints = (
 
 <!-- Footer -->
 <footer class="site-footer">
+
     &copy; <?= date('Y') ?> aparcoCare+ Residential Management System
+
 </footer>
 
 
@@ -341,9 +360,14 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function closeMenu() {
+
         navMenu.classList.remove('is-open');
 
-        menuToggle.setAttribute('aria-expanded', 'false');
+        menuToggle.setAttribute(
+            'aria-expanded',
+            'false'
+        );
+
     }
 
     menuToggle.addEventListener('click', function () {
@@ -366,7 +390,9 @@ document.addEventListener('DOMContentLoaded', function () {
     window.addEventListener('resize', function () {
 
         if (window.innerWidth > 760) {
+
             closeMenu();
+
         }
 
     });
@@ -379,7 +405,9 @@ document.addEventListener('DOMContentLoaded', function () {
 <script>
 document.addEventListener('DOMContentLoaded', function () {
 
-    const chartElement = document.getElementById('systemStatisticsChart');
+    const chartElement = document.getElementById(
+        'systemStatisticsChart'
+    );
 
     if (!chartElement || typeof Chart === 'undefined') {
         return;
@@ -474,6 +502,23 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const notificationUrl = 'complaint_notifications.php';
 
+    const adminId = <?= json_encode(
+        $notificationAdminId,
+        JSON_HEX_TAG |
+        JSON_HEX_AMP |
+        JSON_HEX_APOS |
+        JSON_HEX_QUOT
+    ) ?>;
+
+    /*
+    |--------------------------------------------------------------------------
+    | Persistent notification storage
+    |--------------------------------------------------------------------------
+    */
+
+    const storageKey =
+        'aparcoCare.complaintNotifications.v2.' + adminId;
+
     const badge = document.getElementById(
         'complaintNotificationBadge'
     );
@@ -494,14 +539,141 @@ document.addEventListener('DOMContentLoaded', function () {
         'closeComplaintNotification'
     );
 
-    let lastCheckedTime = <?= json_encode($notificationBaseline) ?>;
+    const notificationLink = document.getElementById(
+        'complaintNotificationLink'
+    );
+
+    const viewNotificationLink = document.getElementById(
+        'viewComplaintNotification'
+    );
+
+    if (
+        !badge ||
+        !toast ||
+        !notificationTitle ||
+        !notificationTime ||
+        !closeButton ||
+        !notificationLink ||
+        !viewNotificationLink
+    ) {
+        return;
+    }
+
+    let lastAcknowledgedTime = null;
+    let lastCheckedTime = null;
 
     let notificationCount = 0;
     let toastTimeout = null;
+    let hideTimeout = null;
     let requestInProgress = false;
 
-    // Prevent duplicate notifications within this dashboard session.
+    // Prevent repeated popups for the same complaint.
     const seenComplaintIds = new Set();
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Validate notification timestamp
+    |--------------------------------------------------------------------------
+    */
+
+    function isValidTimestamp(value) {
+
+        return (
+            typeof value === 'string' &&
+            /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(value) &&
+            !Number.isNaN(Date.parse(value))
+        );
+
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Retrieve saved notification timestamp
+    |--------------------------------------------------------------------------
+    */
+
+    function getLastAcknowledgedTime() {
+
+        try {
+
+            const savedTime = localStorage.getItem(storageKey);
+
+            if (
+                isValidTimestamp(savedTime) &&
+                (
+                    lastAcknowledgedTime === null ||
+                    savedTime > lastAcknowledgedTime
+                )
+            ) {
+
+                lastAcknowledgedTime = savedTime;
+
+            }
+
+        } catch (error) {
+
+            console.warn(
+                'Unable to access notification storage.',
+                error
+            );
+
+        }
+
+        return lastAcknowledgedTime;
+
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Save notification timestamp
+    |--------------------------------------------------------------------------
+    */
+
+    function saveLastAcknowledgedTime(timestamp) {
+
+        if (!isValidTimestamp(timestamp)) {
+            return;
+        }
+
+        const existingTime = getLastAcknowledgedTime();
+
+        // Prevent an older check from replacing a newer timestamp.
+        if (
+            existingTime !== null &&
+            existingTime >= timestamp
+        ) {
+            return;
+        }
+
+        lastAcknowledgedTime = timestamp;
+
+        try {
+
+            localStorage.setItem(
+                storageKey,
+                timestamp
+            );
+
+        } catch (error) {
+
+            console.warn(
+                'Unable to save notification timestamp.',
+                error
+            );
+
+        }
+
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Format notification time
+    |--------------------------------------------------------------------------
+    */
 
     function formatMalaysiaTime(dateValue) {
 
@@ -511,14 +683,81 @@ document.addEventListener('DOMContentLoaded', function () {
             return 'Time unavailable';
         }
 
-        return date.toLocaleTimeString('en-MY', {
+        return date.toLocaleString('en-MY', {
+
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+
             hour: 'numeric',
             minute: '2-digit',
             hour12: true,
+
             timeZone: 'Asia/Kuala_Lumpur'
+
         });
 
     }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Update notification badge
+    |--------------------------------------------------------------------------
+    */
+
+    function updateNotificationBadge(count) {
+
+        notificationCount = count;
+
+        badge.textContent = notificationCount > 99
+            ? '99+'
+            : String(notificationCount);
+
+        badge.hidden = notificationCount === 0;
+
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Hide notification popup
+    |--------------------------------------------------------------------------
+    */
+
+    function hideNotification() {
+
+        if (toastTimeout !== null) {
+
+            clearTimeout(toastTimeout);
+            toastTimeout = null;
+
+        }
+
+        if (hideTimeout !== null) {
+
+            clearTimeout(hideTimeout);
+
+        }
+
+        toast.classList.remove('notification-show');
+
+        hideTimeout = setTimeout(function () {
+
+            toast.hidden = true;
+
+            hideTimeout = null;
+
+        }, 300);
+
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Show notification popup
+    |--------------------------------------------------------------------------
+    */
 
     function showNotification(newComplaints) {
 
@@ -527,14 +766,6 @@ document.addEventListener('DOMContentLoaded', function () {
         if (count === 0) {
             return;
         }
-
-        notificationCount += count;
-
-        badge.textContent = notificationCount > 99
-            ? '99+'
-            : String(notificationCount);
-
-        badge.hidden = false;
 
         const latestComplaint = newComplaints[
             newComplaints.length - 1
@@ -550,31 +781,70 @@ document.addEventListener('DOMContentLoaded', function () {
             ' received';
 
         notificationTime.textContent =
-            'Received at ' + time;
+            (count === 1 ? 'Received: ' : 'Latest received: ') +
+            time;
+
+        if (hideTimeout !== null) {
+
+            clearTimeout(hideTimeout);
+            hideTimeout = null;
+
+        }
+
+        if (toastTimeout !== null) {
+
+            clearTimeout(toastTimeout);
+
+        }
 
         toast.hidden = false;
 
         toast.classList.remove('notification-show');
 
         requestAnimationFrame(function () {
-            toast.classList.add('notification-show');
-        });
 
-        if (toastTimeout !== null) {
-            clearTimeout(toastTimeout);
-        }
+            toast.classList.add('notification-show');
+
+        });
 
         toastTimeout = setTimeout(function () {
 
-            toast.classList.remove('notification-show');
-
-            setTimeout(function () {
-                toast.hidden = true;
-            }, 300);
+            hideNotification();
 
         }, 12000);
 
     }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Mark notifications as read
+    |--------------------------------------------------------------------------
+    */
+
+    function markNotificationsAsRead() {
+
+        // Only acknowledge complaints included in a successful check.
+        if (lastCheckedTime !== null) {
+
+            saveLastAcknowledgedTime(lastCheckedTime);
+
+        }
+
+        updateNotificationBadge(0);
+
+        seenComplaintIds.clear();
+
+        hideNotification();
+
+    }
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Retrieve new complaints
+    |--------------------------------------------------------------------------
+    */
 
     async function checkNewComplaints() {
 
@@ -584,35 +854,74 @@ document.addEventListener('DOMContentLoaded', function () {
 
         requestInProgress = true;
 
-        // Capture the request start time so complaints submitted
-        // while the request is running can be picked up next time.
-        const requestStartedAt = new Date().toISOString();
+        const since = getLastAcknowledgedTime();
 
         try {
 
+            let requestUrl = notificationUrl;
+
+            if (since !== null) {
+
+                requestUrl +=
+                    '?since=' + encodeURIComponent(since);
+
+            }
+
             const response = await fetch(
-                notificationUrl +
-                '?since=' + encodeURIComponent(lastCheckedTime),
+
+                requestUrl,
+
                 {
+
                     method: 'GET',
+
                     cache: 'no-store',
+
                     credentials: 'same-origin',
+
                     headers: {
+
                         'Accept': 'application/json'
+
                     }
+
                 }
+
             );
 
             if (!response.ok) {
-                throw new Error('Notification request failed.');
+
+                throw new Error(
+                    'Notification request failed.'
+                );
+
             }
 
             const result = await response.json();
 
-            if (!result.success || !Array.isArray(result.notifications)) {
-                throw new Error('Invalid notification response.');
+            if (
+                !result.success ||
+                !Array.isArray(result.notifications) ||
+                !isValidTimestamp(result.checkedAt)
+            ) {
+
+                throw new Error(
+                    'Invalid notification response.'
+                );
+
             }
 
+            // Ignore an outdated response if another tab has
+            // already acknowledged the notifications.
+            if (getLastAcknowledgedTime() !== since) {
+
+                return;
+
+            }
+
+            lastCheckedTime = result.checkedAt;
+
+            const unreadComplaints = new Map();
             const newComplaints = [];
 
             result.notifications.forEach(function (complaint) {
@@ -621,10 +930,16 @@ document.addEventListener('DOMContentLoaded', function () {
                     complaint.complaintId ?? ''
                 );
 
-                if (
-                    complaintId !== '' &&
-                    !seenComplaintIds.has(complaintId)
-                ) {
+                if (complaintId === '') {
+                    return;
+                }
+
+                unreadComplaints.set(
+                    complaintId,
+                    complaint
+                );
+
+                if (!seenComplaintIds.has(complaintId)) {
 
                     seenComplaintIds.add(complaintId);
 
@@ -634,19 +949,41 @@ document.addEventListener('DOMContentLoaded', function () {
 
             });
 
-            lastCheckedTime = requestStartedAt;
+            // Update the badge without counting duplicates.
+            updateNotificationBadge(
+                unreadComplaints.size
+            );
 
             if (newComplaints.length > 0) {
+
                 showNotification(newComplaints);
+
+            }
+
+            // Advance the timestamp only when nothing is unread.
+            // Otherwise, preserve unread complaints until viewed.
+            if (unreadComplaints.size === 0) {
+
+                saveLastAcknowledgedTime(
+                    lastCheckedTime
+                );
+
+                seenComplaintIds.clear();
+
+                hideNotification();
+
             }
 
         } catch (error) {
 
-            // Keep the previous timestamp so the next check
-            // can retry without skipping complaints.
+            // Do not change the saved timestamp when a request fails.
+            // The next successful check can retrieve missed complaints.
             console.error(
+
                 'Complaint notification error:',
+
                 error
+
             );
 
         } finally {
@@ -657,15 +994,66 @@ document.addEventListener('DOMContentLoaded', function () {
 
     }
 
+
+    /*
+    |--------------------------------------------------------------------------
+    | Notification actions
+    |--------------------------------------------------------------------------
+    */
+
     closeButton.addEventListener('click', function () {
 
-        toast.classList.remove('notification-show');
-
-        setTimeout(function () {
-            toast.hidden = true;
-        }, 300);
+        // Close the popup without marking notifications as read.
+        hideNotification();
 
     });
+
+
+    notificationLink.addEventListener('click', function () {
+
+        markNotificationsAsRead();
+
+    });
+
+
+    viewNotificationLink.addEventListener('click', function () {
+
+        markNotificationsAsRead();
+
+    });
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | Check notifications when returning to the dashboard
+    |--------------------------------------------------------------------------
+    */
+
+    document.addEventListener(
+        'visibilitychange',
+        function () {
+
+            if (!document.hidden) {
+
+                checkNewComplaints();
+
+            }
+
+        }
+    );
+
+
+    // Synchronise notifications between browser tabs.
+    window.addEventListener('storage', function (event) {
+
+        if (event.key === storageKey) {
+
+            checkNewComplaints();
+
+        }
+
+    });
+
 
     // First check and then repeat every 10 seconds.
     checkNewComplaints();
