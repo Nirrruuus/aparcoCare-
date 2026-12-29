@@ -4,6 +4,7 @@ require_once __DIR__ . '/../../includes/auth_check.php';
 requireRole(['admin']);
 
 require_once __DIR__ . '/../../config/supabase.php';
+require_once __DIR__ . '/../../includes/complaint_photo.php';
 
 /*
 |--------------------------------------------------------------------------
@@ -108,6 +109,90 @@ if (!$complaint) {
 
 /*
 |--------------------------------------------------------------------------
+| Retrieve Complaint Photo from Supabase Storage
+|--------------------------------------------------------------------------
+*/
+
+if (($_GET['photo'] ?? '') === '1') {
+
+    header('Cache-Control: private, no-store, max-age=0');
+    header('X-Content-Type-Options: nosniff');
+
+    $storedPhotoPath = $complaint['photoPath'] ?? '';
+
+    if (
+        !is_string($storedPhotoPath) ||
+        $storedPhotoPath === '' ||
+        !complaintPhotoValidPath($storedPhotoPath)
+    ) {
+        http_response_code(404);
+        exit('No valid photo evidence was found.');
+    }
+
+    $photoResult = complaintPhotoStorageRequest(
+        'GET',
+        'object/authenticated/complaint-photos/'
+            . rawurlencode($storedPhotoPath)
+    );
+
+    if (empty($photoResult['success'])) {
+
+        error_log(
+            'Complaint photo retrieval failed. HTTP status: '
+            . ($photoResult['status'] ?? 'Unknown')
+        );
+
+        http_response_code(
+            (int) ($photoResult['status'] ?? 0) === 404
+                ? 404
+                : 502
+        );
+
+        exit('Unable to load the complaint photo from Supabase Storage.');
+    }
+
+    $photoContent = $photoResult['body'] ?? '';
+
+    if (
+        !is_string($photoContent) ||
+        $photoContent === ''
+    ) {
+        http_response_code(404);
+        exit('The complaint photo is unavailable.');
+    }
+
+    // Verify that the retrieved file is a valid image.
+    $imageInformation = @getimagesizefromstring($photoContent);
+
+    $mimeType = $imageInformation['mime'] ?? '';
+
+    $allowedMimeTypes = [
+        'image/jpeg',
+        'image/png',
+        'image/webp'
+    ];
+
+    if (!in_array($mimeType, $allowedMimeTypes, true)) {
+        http_response_code(415);
+        exit('Unsupported photo format.');
+    }
+
+    // Display the photo directly in the browser.
+    header('Content-Type: ' . $mimeType);
+
+    header(
+        'Content-Disposition: inline; filename="'
+        . $storedPhotoPath
+        . '"'
+    );
+
+    echo $photoContent;
+    exit;
+}
+
+
+/*
+|--------------------------------------------------------------------------
 | Fetch Resident
 |--------------------------------------------------------------------------
 */
@@ -183,16 +268,17 @@ $priority = $complaint['priorityAssigned'] ?? '';
 $status = $complaint['complaintStatus'] ?? '';
 
 $categoryName = $category['categoryName'] ?? 'Unknown category';
-
 $residentName = $resident['username'] ?? 'Unknown resident';
-
 $complaintTitle = $complaint['title'] ?? '—';
-
 $complaintDescription = $complaint['description'] ?? '—';
-
 $photoPath = $complaint['photoPath'] ?? '';
 
 $resolutionNotes = $complaint['resolutionNotes'] ?? '';
+
+// Generate the secure photo URL.
+$photoUrl = 'view.php?id='
+    . urlencode((string) $complaintId)
+    . '&photo=1';
 
 ?>
 
@@ -200,7 +286,6 @@ $resolutionNotes = $complaint['resolutionNotes'] ?? '';
 <html lang="en">
 
 <head>
-
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
@@ -266,7 +351,6 @@ $resolutionNotes = $complaint['resolutionNotes'] ?? '';
         <div class="profile-heading">
 
             <h2>Complaint Details</h2>
-
             <p>
                 Review the resident's complaint information and
                 monitor its current handling status.
@@ -279,6 +363,7 @@ $resolutionNotes = $complaint['resolutionNotes'] ?? '';
         <div class="complaint-view-status">
 
             <div>
+
                 <span class="complaint-view-label">
                     COMPLAINT RECORD
                 </span>
@@ -294,6 +379,7 @@ $resolutionNotes = $complaint['resolutionNotes'] ?? '';
                         formatDate($complaint['createdTime'] ?? null)
                     ) ?>
                 </p>
+
             </div>
 
             <span class="status-label <?= escapeHtml(statusClass($status)) ?>">
@@ -311,11 +397,13 @@ $resolutionNotes = $complaint['resolutionNotes'] ?? '';
                 <span class="complaint-view-number">01</span>
 
                 <div>
+
                     <h3>Complaint Information</h3>
 
                     <p>
                         Details and current handling status.
                     </p>
+
                 </div>
 
             </div>
@@ -366,9 +454,11 @@ $resolutionNotes = $complaint['resolutionNotes'] ?? '';
                     <label>Requested Urgency</label>
 
                     <div class="complaint-view-value">
+
                         <span class="priority-label <?= escapeHtml(priorityClass($urgency)) ?>">
                             <?= escapeHtml($urgency ?: '—') ?>
                         </span>
+
                     </div>
 
                 </div>
@@ -379,9 +469,11 @@ $resolutionNotes = $complaint['resolutionNotes'] ?? '';
                     <label>Assigned Priority</label>
 
                     <div class="complaint-view-value">
+
                         <span class="priority-label <?= escapeHtml(priorityClass($priority)) ?>">
                             <?= escapeHtml($priority ?: '—') ?>
                         </span>
+
                     </div>
 
                 </div>
@@ -414,11 +506,13 @@ $resolutionNotes = $complaint['resolutionNotes'] ?? '';
                 <span class="complaint-view-number">02</span>
 
                 <div>
+
                     <h3>Resident Information</h3>
 
                     <p>
                         Contact and residential unit details.
                     </p>
+
                 </div>
 
             </div>
@@ -490,11 +584,13 @@ $resolutionNotes = $complaint['resolutionNotes'] ?? '';
                 <span class="complaint-view-number">03</span>
 
                 <div>
+
                     <h3>Photo Evidence</h3>
 
                     <p>
                         Photo submitted together with the complaint.
                     </p>
+
                 </div>
 
             </div>
@@ -506,7 +602,7 @@ $resolutionNotes = $complaint['resolutionNotes'] ?? '';
 
                     <a
                         class="complaint-view-photo-link"
-                        href="<?= escapeHtml($photoPath) ?>"
+                        href="<?= escapeHtml($photoUrl) ?>"
                         target="_blank"
                         rel="noopener noreferrer"
                     >
@@ -515,7 +611,7 @@ $resolutionNotes = $complaint['resolutionNotes'] ?? '';
 
                     <img
                         class="complaint-view-photo"
-                        src="<?= escapeHtml($photoPath) ?>"
+                        src="<?= escapeHtml($photoUrl) ?>"
                         alt="Photo evidence for complaint #<?= escapeHtml($complaintId) ?>"
                         loading="lazy"
                     >
@@ -541,11 +637,13 @@ $resolutionNotes = $complaint['resolutionNotes'] ?? '';
                 <span class="complaint-view-number">04</span>
 
                 <div>
+
                     <h3>Resolution Notes</h3>
 
                     <p>
                         Updates provided by the management team.
                     </p>
+
                 </div>
 
             </div>
@@ -614,7 +712,6 @@ $resolutionNotes = $complaint['resolutionNotes'] ?? '';
 document.addEventListener('DOMContentLoaded', function () {
 
     const menuToggle = document.getElementById('menuToggle');
-
     const navMenu = document.getElementById('navMenu');
 
     if (!menuToggle || !navMenu) {
